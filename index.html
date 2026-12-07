@@ -6,7 +6,7 @@
 <meta name="referrer" content="no-referrer">
 <title>Next Level</title>
 <script>window.onerror = function (m, u, l) { var d = document.getElementById("pcsView"); if (d) d.innerHTML = '<div class="err">خطأ بالصفحة: ' + String(m).replace(/</g, "&lt;") + " (" + l + ")</div>"; };</script>
-<script async src="https://telegram.org/js/telegram-web-app.js" onload="window.tgInit && tgInit()"></script>
+
 <style>
   :root {
     --bg: #0b0d12; --panel: #141821; --panel2: #1b202b; --line: #262c39;
@@ -100,12 +100,17 @@
 
 <script>
 (function () {
-  let tg = null;
-  window.tgInit = function () {
-    tg = window.Telegram && Telegram.WebApp;
-    if (tg) { try { tg.ready(); tg.expand(); tg.setHeaderColor('#0b0d12'); tg.setBackgroundColor('#0b0d12'); } catch (e) {} }
-  };
-  if (window.Telegram) tgInit();
+  // نحچي ويه تيليگرام مباشرة بدون سكربت telegram.org (محجوب بالعراق، وچان يعلّق الصفحة)
+  function tgPost(ev, data) {
+    try {
+      const d = JSON.stringify(data || {});
+      if (window.TelegramWebviewProxy && TelegramWebviewProxy.postEvent) TelegramWebviewProxy.postEvent(ev, d);
+      else if (window.external && 'notify' in window.external) window.external.notify(JSON.stringify({ eventType: ev, eventData: data || {} }));
+      else if (window.parent !== window) window.parent.postMessage(JSON.stringify({ eventType: ev, eventData: data || {} }), '*');
+    } catch (e) {}
+  }
+  tgPost('web_app_ready'); tgPost('web_app_expand');
+  tgPost('web_app_set_header_color', { color: '#0b0d12' }); tgPost('web_app_set_background_color', { color: '#0b0d12' });
 
   // المفتاح بالرابط (?k=..&db=..): تيليگرام يكتب بياناته بعد # فما نعتمد عليها
   const qp = new URLSearchParams(location.search), hp = new URLSearchParams(location.hash.slice(1));
@@ -124,14 +129,22 @@
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const money = n => (Math.round(n || 0)).toLocaleString('en-US');
   const fmtTime = s => { s = Math.max(0, s | 0); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60); return h ? h + ':' + String(m).padStart(2, '0') : m + 'د'; };
-  const haptic = t => { try { tg && tg.HapticFeedback.impactOccurred(t || 'light'); } catch (e) {} };
+  const haptic = t => tgPost('web_app_trigger_haptic_feedback', { type: 'impact', impact_style: t || 'light' });
 
   function toast(text, ms) {
     const t = document.getElementById('toast'); t.textContent = text; t.style.display = 'block';
     clearTimeout(toast._t); toast._t = setTimeout(() => t.style.display = 'none', ms || 3500);
   }
   function confirmBox(text) {
-    return new Promise(res => { if (tg && tg.showConfirm) tg.showConfirm(text, ok => res(ok)); else res(window.confirm(text)); });
+    return new Promise(res => {
+      const w = document.createElement('div');
+      w.className = 'ask';
+      w.innerHTML = '<div class="askbox"><div style="font-weight:800;margin-bottom:12px;line-height:1.6">' + esc(text) + '</div>' +
+        '<div class="g2"><button class="btn red" id="cfOk">إي</button><button class="btn" id="cfNo">لا</button></div></div>';
+      document.body.appendChild(w);
+      w.querySelector('#cfOk').onclick = () => { w.remove(); res(true); };
+      w.querySelector('#cfNo').onclick = () => { w.remove(); res(false); };
+    });
   }
   // نافذة كتابة خاصة (prompt العادي ما يشتغل داخل تيليگرام على كل التلفونات)
   function promptBox(text, numeric) {
