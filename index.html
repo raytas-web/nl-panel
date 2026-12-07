@@ -203,11 +203,15 @@
   function renderPcs(pcs) {
     const groups = [['M', pcs.filter(p => /^M/i.test(p.name))], ['E', pcs.filter(p => /^E/i.test(p.name))], ['', pcs.filter(p => !/^[ME]/i.test(p.name))]];
     let h = '';
-    for (const [g, list] of groups) if (list.length) h += '<h3>' + (g ? 'قسم ' + g : 'غيرها') + ' (' + list.length + ')</h3><div class="grid">' + list.map(card).join('') + '</div>';
-    h += '<h3>كل الأجهزة</h3><div class="bulk">' +
-         '<button class="btn green" data-bulk="wake">⚡ تشغيل الكل</button>' +
-         '<button class="btn blue" data-bulk="restart">🔄 إعادة الكل</button>' +
-         '<button class="btn red" data-bulk="shutdown">⏻ إطفاء الكل</button></div>';
+    const bulk = (g, word) => '<div class="bulk">' +
+         '<button class="btn green" data-bulk="wake" data-grp="' + g + '">⚡ تشغيل ' + word + '</button>' +
+         '<button class="btn blue" data-bulk="restart" data-grp="' + g + '">🔄 إعادة ' + word + '</button>' +
+         '<button class="btn red" data-bulk="shutdown" data-grp="' + g + '">⏻ إطفاء ' + word + '</button></div>';
+    for (const [g, list] of groups) if (list.length) {
+      h += '<h3>' + (g ? 'قسم ' + g : 'غيرها') + ' (' + list.length + ')</h3><div class="grid">' + list.map(card).join('') + '</div>';
+      if (g) h += bulk(g, g);
+    }
+    h += '<h3>كل الأجهزة</h3>' + bulk('', 'الكل');
     document.getElementById('pcsView').innerHTML = h;
   }
 
@@ -283,11 +287,13 @@
     if (t.dataset.pc) { openSheet(t.dataset.pc); return; }
     if (t.hasAttribute('data-close')) { closeSheet(); return; }
     if (t.dataset.bulk) {
-      const b = t.dataset.bulk, label = { wake: 'تشغيل كل الأجهزة المطفية', restart: 'إعادة تشغيل كل الأجهزة', shutdown: 'إطفاء كل الأجهزة' }[b];
+      const b = t.dataset.bulk, g = t.dataset.grp || '';
+      const where = g ? 'أجهزة قسم ' + g : 'كل الأجهزة';
+      const label = { wake: 'تشغيل ' + where + ' المطفية', restart: 'إعادة تشغيل ' + where, shutdown: 'إطفاء ' + where }[b];
       if (!await confirmBox(label + '؟' + (b === 'wake' ? '' : '\nالأجهزة اللي بيها زبائن تنترك.'))) return;
       let force = '';
-      if (b !== 'wake' && await confirmBox('حتى الأجهزة اللي بيها زبائن؟\n(إلغاء = بس الفاضية)')) force = 'force';
-      send('*', b, 0, force); return;
+      if (b !== 'wake' && await confirmBox('حتى الأجهزة اللي بيها زبائن؟\n(لا = بس الفاضية)')) force = 'force';
+      send('*' + g, b, 0, force); return;
     }
     const act = t.dataset.act, pc = openPc; if (!pc) return;
     let min = parseInt(t.dataset.min || '0', 10), text = '';
