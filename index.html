@@ -75,8 +75,8 @@
   .uchip.on { border-color: var(--red); background: rgba(255,61,90,.16); }
   .uchip.new small { color: var(--green); }
   .uchip.off { opacity: .45; }
-  .urow { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
-  .urow .btn { flex: 1 1 auto; padding: 9px 8px; font-size: 13px; }
+  .urow { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin: 8px 0; }
+  .urow .btn { width: 100%; margin: 0; padding: 9px 4px; font-size: 13px; }
   .btn.on { border-color: var(--red); background: rgba(255,61,90,.2); color: #fff; }
   .ubox { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 12px; line-height: 1.8; font-size: 14px; }
   .err { text-align: center; color: var(--muted); padding: 60px 20px; line-height: 1.8; }
@@ -222,7 +222,7 @@
     const list = u.pcs === '-' ? 'موگف' : (u.pcs ? u.pcs : 'كل الأجهزة');
     let h = '<div class="ubox">المنشور هسه: <b>' + esc(u.version || '—') + '</b><br>الأجهزة: ' + esc(list) +
       (u.force ? '<br>إجباري: ' + esc(u.force) : '') + (u.time ? '<br><span style="color:var(--muted)">' + esc(u.time) + '</span>' : '') + '</div>';
-    h += '<h3>النسخة</h3><div class="urow">' + (rel.length ? rel.slice(0, 4).map(v => '<button class="btn' + (v === updVer ? ' on' : '') + '" data-u="ver:' + esc(v) + '">' + esc(v) + '</button>').join('') : '<span style="color:var(--muted)">ما گدرت أجيب النسخ من GitHub</span>') + '</div>';
+    h += '<h3>النسخة</h3><div class="urow v4">' + (rel.length ? rel.slice(0, 4).map(v => '<button class="btn' + (v === updVer ? ' on' : '') + '" data-u="ver:' + esc(v) + '">' + esc(v) + '</button>').join('') : '<span style="color:var(--muted)">ما گدرت أجيب النسخ من GitHub</span>') + '</div>';
     h += '<h3>الأجهزة (' + sel.size + ' مختار)</h3><div class="urow">' +
       ['M:كل M', 'E:كل E', 'all:الكل', 'free:الفاضية', 'old:القديمة بس', 'none:مسح'].map(x => { const [k, l] = x.split(':'); return '<button class="btn" data-u="sel:' + k + '">' + l + '</button>'; }).join('') + '</div>';
     const groups = [pcs.filter(p => /^M/i.test(p.name)), pcs.filter(p => /^E/i.test(p.name)), pcs.filter(p => !/^[ME]/i.test(p.name))];
@@ -230,7 +230,7 @@
       const old = updVer && vlt(p.version, updVer);
       return '<div class="uchip' + (sel.has(p.name) ? ' on' : '') + (old ? '' : ' new') + (p.online ? '' : ' off') + '" data-u="pc:' + esc(p.name) + '">' + esc(p.name) + '<small>' + esc((p.version || '?').replace(/^v/, '')) + '</small></div>';
     }).join('') + '</div>';
-    h += '<div class="urow"><button class="btn' + (updForce ? ' on' : '') + '" data-u="force">' + (updForce ? '✔️ ' : '') + 'إجباري (يحدّث حتى اللي بيها زبائن بين الألعاب)</button></div>';
+    h += '<div class="urow one"><button class="btn' + (updForce ? ' on' : '') + '" data-u="force">' + (updForce ? '✔️ ' : '') + 'إجباري (يحدّث حتى اللي بيها زبائن بين الألعاب)</button></div>';
     h += '<div class="g2" style="margin-top:6px"><button class="btn green" data-u="publish">🚀 نشر</button><button class="btn red" data-u="stop">⏸ إيقاف النشر</button></div>';
     document.getElementById('updView').innerHTML = h;
   }
