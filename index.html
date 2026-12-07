@@ -69,6 +69,16 @@
   .ask { position: fixed; inset: 0; background: rgba(0,0,0,.6); z-index: 30; display: flex; align-items: flex-start; justify-content: center; padding-top: 18vh; }
   .askbox { background: var(--panel); border: 1px solid var(--line); border-radius: 18px; padding: 16px; width: calc(100% - 28px); }
   .askbox input { width: 100%; background: var(--panel2); border: 1px solid var(--line); color: var(--text); border-radius: 12px; padding: 12px; font-size: 16px; font-family: inherit; }
+  .uchips { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+  .uchip { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 7px 2px; text-align: center; font-size: 13px; font-weight: 800; }
+  .uchip small { display: block; font-size: 10px; font-weight: 600; color: var(--muted); margin-top: 2px; }
+  .uchip.on { border-color: var(--red); background: rgba(255,61,90,.16); }
+  .uchip.new small { color: var(--green); }
+  .uchip.off { opacity: .45; }
+  .urow { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
+  .urow .btn { flex: 1 1 auto; padding: 9px 8px; font-size: 13px; }
+  .btn.on { border-color: var(--red); background: rgba(255,61,90,.2); color: #fff; }
+  .ubox { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 12px; line-height: 1.8; font-size: 14px; }
   .err { text-align: center; color: var(--muted); padding: 60px 20px; line-height: 1.8; }
   .stale { color: var(--orange); font-size: 12px; text-align: center; margin-bottom: 10px; display: none; }
 </style>
@@ -89,9 +99,11 @@
   <div class="tabs">
     <div class="tab on" data-tab="pcs">الأجهزة</div>
     <div class="tab" data-tab="money">الدخل</div>
+    <div class="tab" data-tab="upd">التحديث</div>
   </div>
   <div id="pcsView"><div class="err">جاري التحميل…</div></div>
   <div id="moneyView" style="display:none"></div>
+  <div id="updView" style="display:none"></div>
 </div>
 
 <div class="sheet-bg" id="sheetBg"></div>
@@ -184,7 +196,7 @@
     document.getElementById('cOff').textContent = pcs.length - on.length;
     document.getElementById('cMoney').textContent = state.income && state.income.today ? money(state.income.today.sum) : '0';
     document.getElementById('stale').style.display = (Date.now() - (state.t || 0)) > 30000 ? 'block' : 'none';
-    if (tab === 'pcs') renderPcs(pcs); else renderMoney();
+    if (tab === 'pcs') renderPcs(pcs); else if (tab === 'money') renderMoney(); else renderUpd(pcs);
     if (openPc) { const p = pcs.find(x => x.key === openPc); if (p) fillSheet(p); }
   }
 
@@ -198,6 +210,29 @@
       (p.game ? '<div class="game">' + esc(p.game) + '</div>' : '') +
       (busy ? '<div class="time">⏱ ' + fmtTime(p.remaining) + '</div><div class="bar" style="width:' + pct + '%;background:' + s[1] + '"></div>' : '') +
       '</div>';
+  }
+
+  // ===== التحديث: تختار نسخة وأجهزة وتنشر =====
+  let sel = new Set(), updVer = '', updForce = false;
+  const vnum = v => (String(v || '').match(/\d+/g) || []).map(Number);
+  const vlt = (a, b) => { const x = vnum(a), y = vnum(b); for (let i = 0; i < Math.max(x.length, y.length); i++) { const d = (x[i] || 0) - (y[i] || 0); if (d) return d < 0; } return false; };
+  function renderUpd(pcs) {
+    const u = state.update || {}, rel = u.releases || [];
+    if (!updVer || rel.indexOf(updVer) < 0) updVer = rel[0] || '';
+    const list = u.pcs === '-' ? 'موگف' : (u.pcs ? u.pcs : 'كل الأجهزة');
+    let h = '<div class="ubox">المنشور هسه: <b>' + esc(u.version || '—') + '</b><br>الأجهزة: ' + esc(list) +
+      (u.force ? '<br>إجباري: ' + esc(u.force) : '') + (u.time ? '<br><span style="color:var(--muted)">' + esc(u.time) + '</span>' : '') + '</div>';
+    h += '<h3>النسخة</h3><div class="urow">' + (rel.length ? rel.slice(0, 4).map(v => '<button class="btn' + (v === updVer ? ' on' : '') + '" data-u="ver:' + esc(v) + '">' + esc(v) + '</button>').join('') : '<span style="color:var(--muted)">ما گدرت أجيب النسخ من GitHub</span>') + '</div>';
+    h += '<h3>الأجهزة (' + sel.size + ' مختار)</h3><div class="urow">' +
+      ['M:كل M', 'E:كل E', 'all:الكل', 'free:الفاضية', 'old:القديمة بس', 'none:مسح'].map(x => { const [k, l] = x.split(':'); return '<button class="btn" data-u="sel:' + k + '">' + l + '</button>'; }).join('') + '</div>';
+    const groups = [pcs.filter(p => /^M/i.test(p.name)), pcs.filter(p => /^E/i.test(p.name)), pcs.filter(p => !/^[ME]/i.test(p.name))];
+    for (const g of groups) if (g.length) h += '<div class="uchips" style="margin-bottom:8px">' + g.map(p => {
+      const old = updVer && vlt(p.version, updVer);
+      return '<div class="uchip' + (sel.has(p.name) ? ' on' : '') + (old ? '' : ' new') + (p.online ? '' : ' off') + '" data-u="pc:' + esc(p.name) + '">' + esc(p.name) + '<small>' + esc((p.version || '?').replace(/^v/, '')) + '</small></div>';
+    }).join('') + '</div>';
+    h += '<div class="urow"><button class="btn' + (updForce ? ' on' : '') + '" data-u="force">' + (updForce ? '✔️ ' : '') + 'إجباري (يحدّث حتى اللي بيها زبائن بين الألعاب)</button></div>';
+    h += '<div class="g2" style="margin-top:6px"><button class="btn green" data-u="publish">🚀 نشر</button><button class="btn red" data-u="stop">⏸ إيقاف النشر</button></div>';
+    document.getElementById('updView').innerHTML = h;
   }
 
   function renderPcs(pcs) {
@@ -278,11 +313,33 @@
 
   const NAMES = { end: 'إنهاء الجلسة', restart: 'إعادة تشغيل', shutdown: 'إطفاء', logout: 'طلوع من ستيم' };
   document.addEventListener('click', async ev => {
-    const t = ev.target.closest('[data-tab],[data-pc],[data-act],[data-close],[data-bulk],[data-day]');
+    const t = ev.target.closest('[data-tab],[data-pc],[data-act],[data-close],[data-bulk],[data-day],[data-u]');
     if (!t) { if (ev.target.id === 'sheetBg') closeSheet(); return; }
     if (t.dataset.tab) { tab = t.dataset.tab; document.querySelectorAll('.tab').forEach(x => x.classList.toggle('on', x === t));
       document.getElementById('pcsView').style.display = tab === 'pcs' ? '' : 'none'; document.getElementById('moneyView').style.display = tab === 'money' ? '' : 'none';
+      document.getElementById('updView').style.display = tab === 'upd' ? '' : 'none';
       if (state) render(); haptic(); return; }
+    if (t.dataset.u) {
+      const [k, v] = t.dataset.u.split(':'), pcs = state.pcs || [];
+      if (k === 'pc') { sel.has(v) ? sel.delete(v) : sel.add(v); }
+      else if (k === 'ver') updVer = v;
+      else if (k === 'force') updForce = !updForce;
+      else if (k === 'sel') {
+        const pick = { M: p => /^M/i.test(p.name), E: p => /^E/i.test(p.name), all: () => true, free: p => !p.online || p.status === 'idle', old: p => vlt(p.version, updVer) }[v];
+        if (v === 'none') sel.clear(); else pcs.filter(pick).forEach(p => sel.add(p.name));
+      }
+      else if (k === 'publish') {
+        if (!updVer) { toast('ماكو نسخة'); return; }
+        if (!sel.size) { toast('اختار أجهزة أول'); return; }
+        const allSel = pcs.length && pcs.every(p => sel.has(p.name));
+        const names = allSel ? 'all' : [...sel].join(',');
+        if (names.length > 250) { toast('اختيار كبير، استعمل "الكل"'); return; }
+        if (!await confirmBox('نشر ' + updVer + ' لـ ' + (allSel ? 'كل الأجهزة' : sel.size + ' جهاز') + (updForce ? ' (إجباري)' : '') + '؟')) return;
+        send('*upd', 'publish', 0, updVer + '|' + names + '|' + (updForce ? '1' : '0'));
+      }
+      else if (k === 'stop') { if (!await confirmBox('إيقاف النشر؟ الأجهزة اللي ما تحدثت تبقى على نسختها.')) return; send('*upd', 'stopupd', 0, ''); }
+      haptic(); renderUpd(pcs); return;
+    }
     if (t.dataset.day) { moneyDay = t.dataset.day; renderMoney(); haptic(); return; }
     if (t.dataset.pc) { openSheet(t.dataset.pc); return; }
     if (t.hasAttribute('data-close')) { closeSheet(); return; }
