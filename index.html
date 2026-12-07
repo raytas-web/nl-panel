@@ -1,0 +1,285 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<title>Next Level</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+  :root {
+    --bg: #0b0d12; --panel: #141821; --panel2: #1b202b; --line: #262c39;
+    --text: #eef1f7; --muted: #8b93a7; --red: #ff3d5a; --green: #2fd27a; --orange: #ffa53d; --blue: #4aa8ff; --grey: #4a5060;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; background: var(--bg); color: var(--text); font-family: system-ui, -apple-system, "Segoe UI", Tahoma, sans-serif; }
+  body { padding: 14px 14px 90px; min-height: 100vh; }
+  header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; }
+  .brand { font-weight: 800; letter-spacing: 2px; font-size: 18px; direction: ltr; }
+  .brand b { color: var(--red); }
+  .clock { color: var(--muted); font-size: 13px; }
+  .chips { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 14px; }
+  .chip { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 10px 6px; text-align: center; }
+  .chip .n { font-size: 20px; font-weight: 800; }
+  .chip .l { font-size: 11px; color: var(--muted); margin-top: 2px; }
+  .tabs { display: flex; background: var(--panel); border-radius: 14px; padding: 4px; margin-bottom: 14px; border: 1px solid var(--line); }
+  .tab { flex: 1; text-align: center; padding: 10px; border-radius: 10px; font-weight: 700; font-size: 14px; color: var(--muted); }
+  .tab.on { background: var(--red); color: #fff; }
+  h3 { font-size: 13px; color: var(--muted); margin: 18px 4px 8px; font-weight: 700; }
+  .grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 12px; position: relative; overflow: hidden; min-height: 92px; }
+  .card:active { transform: scale(.98); }
+  .card .top { display: flex; align-items: center; justify-content: space-between; }
+  .card .name { font-size: 20px; font-weight: 800; direction: ltr; }
+  .dot { width: 10px; height: 10px; border-radius: 50%; }
+  .card .st { font-size: 12px; margin-top: 4px; font-weight: 700; }
+  .card .game { font-size: 12px; color: var(--muted); margin-top: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .card .time { font-size: 15px; font-weight: 800; margin-top: 6px; direction: ltr; text-align: right; }
+  .card.off { opacity: .45; }
+  .card .bar { position: absolute; bottom: 0; right: 0; height: 3px; }
+  .bulk { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 18px; }
+  .btn { background: var(--panel2); border: 1px solid var(--line); color: var(--text); border-radius: 12px; padding: 12px 6px; font-size: 14px; font-weight: 700; text-align: center; font-family: inherit; width: 100%; }
+  .btn:active { filter: brightness(1.3); }
+  .btn.red { background: rgba(255,61,90,.15); border-color: rgba(255,61,90,.5); color: #ff8ea0; }
+  .btn.green { background: rgba(47,210,122,.13); border-color: rgba(47,210,122,.45); color: #7ef0b0; }
+  .btn.blue { background: rgba(74,168,255,.13); border-color: rgba(74,168,255,.45); color: #9fd0ff; }
+  .money { background: linear-gradient(135deg, #2a0f17, #141821); border: 1px solid rgba(255,61,90,.35); border-radius: 18px; padding: 18px; margin-bottom: 12px; }
+  .money .big { font-size: 34px; font-weight: 900; direction: ltr; text-align: right; }
+  .money .sub { color: var(--muted); font-size: 13px; margin-top: 4px; }
+  .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 12px; }
+  .box { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 12px; }
+  .row { display: flex; align-items: center; gap: 10px; margin: 8px 0; font-size: 13px; }
+  .row .lbl { width: 70px; direction: ltr; text-align: right; font-weight: 700; }
+  .row .track { flex: 1; height: 10px; background: var(--panel2); border-radius: 6px; overflow: hidden; }
+  .row .fill { height: 100%; background: var(--red); border-radius: 6px; }
+  .row .val { width: 74px; text-align: left; color: var(--muted); direction: ltr; font-size: 12px; }
+  .seg { display: flex; gap: 6px; margin-bottom: 12px; }
+  .seg .btn { padding: 8px; }
+  .seg .btn.on { background: var(--red); color: #fff; border-color: var(--red); }
+  .sheet-bg { position: fixed; inset: 0; background: rgba(0,0,0,.55); display: none; z-index: 10; }
+  .sheet { position: fixed; left: 0; right: 0; bottom: 0; background: var(--panel); border-radius: 22px 22px 0 0; padding: 18px 16px calc(18px + env(safe-area-inset-bottom)); transform: translateY(105%); transition: transform .22s ease; z-index: 11; border-top: 1px solid var(--line); }
+  .sheet.open { transform: translateY(0); }
+  .sheet .title { font-size: 24px; font-weight: 900; direction: ltr; text-align: right; }
+  .sheet .desc { color: var(--muted); font-size: 13px; margin: 4px 0 14px; }
+  .g4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 8px; }
+  .g3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 8px; }
+  .g2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin-bottom: 8px; }
+  .toast { position: fixed; left: 14px; right: 14px; bottom: 18px; background: #222836; border: 1px solid var(--line); border-radius: 14px; padding: 14px; font-size: 14px; display: none; z-index: 20; }
+  .ask { position: fixed; inset: 0; background: rgba(0,0,0,.6); z-index: 30; display: flex; align-items: flex-start; justify-content: center; padding-top: 18vh; }
+  .askbox { background: var(--panel); border: 1px solid var(--line); border-radius: 18px; padding: 16px; width: calc(100% - 28px); }
+  .askbox input { width: 100%; background: var(--panel2); border: 1px solid var(--line); color: var(--text); border-radius: 12px; padding: 12px; font-size: 16px; font-family: inherit; }
+  .err { text-align: center; color: var(--muted); padding: 60px 20px; line-height: 1.8; }
+  .stale { color: var(--orange); font-size: 12px; text-align: center; margin-bottom: 10px; display: none; }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">NEXT <b>LEVEL</b></div>
+  <div class="clock" id="clock"></div>
+</header>
+<div id="app">
+  <div class="chips">
+    <div class="chip"><div class="n" id="cBusy" style="color:var(--red)">–</div><div class="l">مشغول</div></div>
+    <div class="chip"><div class="n" id="cFree" style="color:var(--green)">–</div><div class="l">فاضي</div></div>
+    <div class="chip"><div class="n" id="cOff" style="color:var(--muted)">–</div><div class="l">مطفي</div></div>
+    <div class="chip"><div class="n" id="cMoney" style="font-size:15px;padding-top:4px">–</div><div class="l">دخل اليوم</div></div>
+  </div>
+  <div class="stale" id="stale">البيانات قديمة: يمكن M2 مطفية أو البوت واگف</div>
+  <div class="tabs">
+    <div class="tab on" data-tab="pcs">الأجهزة</div>
+    <div class="tab" data-tab="money">الدخل</div>
+  </div>
+  <div id="pcsView"></div>
+  <div id="moneyView" style="display:none"></div>
+</div>
+
+<div class="sheet-bg" id="sheetBg"></div>
+<div class="sheet" id="sheet"></div>
+<div class="toast" id="toast"></div>
+
+<script>
+(function () {
+  const tg = window.Telegram && Telegram.WebApp;
+  if (tg) { tg.ready(); tg.expand(); try { tg.setHeaderColor('#0b0d12'); tg.setBackgroundColor('#0b0d12'); } catch (e) {} }
+
+  const hp = new URLSearchParams(location.hash.slice(1));
+  const KEY = hp.get('k') || '', DB = (hp.get('db') || '').replace(/\/$/, '');
+  const app = document.getElementById('app');
+  if (!/^[a-f0-9]{32}$/.test(KEY) || !/^https:\/\/[a-z0-9-]+(\.[a-z0-9-]+)*\.(firebaseio\.com|firebasedatabase\.app)$/.test(DB)) {
+    app.innerHTML = '<div class="err">افتح اللوحة من زر البوت بتيليگرام.</div>';
+    return;
+  }
+  const BASE = DB + '/panel/' + KEY;
+
+  const ST = { idle: ['فاضي', 'var(--green)'], session: ['بيه جلسة', 'var(--orange)'], playing: ['يلعب', 'var(--red)'],
+               updating: ['يحدّث ستيم', 'var(--blue)'], desktop: ['وضع الإدارة', 'var(--blue)'], locked: ['مقفول', 'var(--grey)'], shutting: ['دا ينطفي', 'var(--grey)'] };
+  let state = null, tab = 'pcs', moneyDay = 'today', openPc = null, waiting = {}, timer = null;
+
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const money = n => (Math.round(n || 0)).toLocaleString('en-US');
+  const fmtTime = s => { s = Math.max(0, s | 0); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60); return h ? h + ':' + String(m).padStart(2, '0') : m + 'د'; };
+  const haptic = t => { try { tg && tg.HapticFeedback.impactOccurred(t || 'light'); } catch (e) {} };
+
+  function toast(text, ms) {
+    const t = document.getElementById('toast'); t.textContent = text; t.style.display = 'block';
+    clearTimeout(toast._t); toast._t = setTimeout(() => t.style.display = 'none', ms || 3500);
+  }
+  function confirmBox(text) {
+    return new Promise(res => { if (tg && tg.showConfirm) tg.showConfirm(text, ok => res(ok)); else res(window.confirm(text)); });
+  }
+  // نافذة كتابة خاصة (prompt العادي ما يشتغل داخل تيليگرام على كل التلفونات)
+  function promptBox(text, numeric) {
+    return new Promise(res => {
+      const w = document.createElement('div');
+      w.className = 'ask';
+      w.innerHTML = '<div class="askbox"><div style="font-weight:800;margin-bottom:10px">' + esc(text) + '</div>' +
+        '<input id="askIn" ' + (numeric ? 'inputmode="numeric" ' : '') + 'maxlength="300">' +
+        '<div class="g2" style="margin-top:10px"><button class="btn green" id="askOk">إرسال</button><button class="btn" id="askNo">إلغاء</button></div></div>';
+      document.body.appendChild(w);
+      const inp = w.querySelector('#askIn'); setTimeout(() => inp.focus(), 50);
+      const done = v => { w.remove(); res(v); };
+      w.querySelector('#askOk').onclick = () => done(inp.value);
+      w.querySelector('#askNo').onclick = () => done(null);
+      inp.onkeydown = e => { if (e.key === 'Enter') done(inp.value); };
+    });
+  }
+
+  async function load() {
+    try {
+      const r = await fetch(BASE + '/state.json', { cache: 'no-store' });
+      if (r.status === 401) { app.innerHTML = '<div class="err">انتهت صلاحية الرابط.<br>ارجع للبوت ودوس "فتح اللوحة" من جديد.</div>'; clearInterval(timer); return; }
+      const s = await r.json();
+      if (s) { state = s; render(); }
+      const res = await (await fetch(BASE + '/res.json', { cache: 'no-store' })).json();
+      if (res && res.id && waiting[res.id]) { delete waiting[res.id]; toast(res.text, 5000); haptic('medium'); }
+    } catch (e) { /* network blip */ }
+  }
+
+  function render() {
+    const pcs = state.pcs || [];
+    const on = pcs.filter(p => p.online);
+    document.getElementById('cBusy').textContent = on.filter(p => p.status === 'session' || p.status === 'playing').length;
+    document.getElementById('cFree').textContent = on.filter(p => p.status === 'idle').length;
+    document.getElementById('cOff').textContent = pcs.length - on.length;
+    document.getElementById('cMoney').textContent = state.income && state.income.today ? money(state.income.today.sum) : '0';
+    document.getElementById('stale').style.display = (Date.now() - (state.t || 0)) > 30000 ? 'block' : 'none';
+    if (tab === 'pcs') renderPcs(pcs); else renderMoney();
+    if (openPc) { const p = pcs.find(x => x.key === openPc); if (p) fillSheet(p); }
+  }
+
+  function card(p) {
+    const s = p.online ? (ST[p.status] || [p.status, 'var(--blue)']) : ['مطفي', 'var(--grey)'];
+    const busy = p.online && (p.status === 'session' || p.status === 'playing');
+    const pct = busy ? Math.min(100, p.remaining / 72) : 0; // 2h = full
+    return '<div class="card' + (p.online ? '' : ' off') + '" data-pc="' + esc(p.key) + '">' +
+      '<div class="top"><div class="name">' + esc(p.name) + '</div><div class="dot" style="background:' + s[1] + '"></div></div>' +
+      '<div class="st" style="color:' + s[1] + '">' + esc(s[0]) + '</div>' +
+      (p.game ? '<div class="game">' + esc(p.game) + '</div>' : '') +
+      (busy ? '<div class="time">⏱ ' + fmtTime(p.remaining) + '</div><div class="bar" style="width:' + pct + '%;background:' + s[1] + '"></div>' : '') +
+      '</div>';
+  }
+
+  function renderPcs(pcs) {
+    const groups = [['M', pcs.filter(p => /^M/i.test(p.name))], ['E', pcs.filter(p => /^E/i.test(p.name))], ['', pcs.filter(p => !/^[ME]/i.test(p.name))]];
+    let h = '';
+    for (const [g, list] of groups) if (list.length) h += '<h3>' + (g ? 'قسم ' + g : 'غيرها') + ' (' + list.length + ')</h3><div class="grid">' + list.map(card).join('') + '</div>';
+    h += '<h3>كل الأجهزة</h3><div class="bulk">' +
+         '<button class="btn green" data-bulk="wake">⚡ تشغيل الكل</button>' +
+         '<button class="btn blue" data-bulk="restart">🔄 إعادة الكل</button>' +
+         '<button class="btn red" data-bulk="shutdown">⏻ إطفاء الكل</button></div>';
+    document.getElementById('pcsView').innerHTML = h;
+  }
+
+  function renderMoney() {
+    const inc = (state.income || {})[moneyDay] || { sum: 0, count: 0, open: 0, hours: 0, byPc: [], games: [] };
+    const maxPc = Math.max(1, ...(inc.byPc || []).map(x => x[1]));
+    const maxG = Math.max(1, ...(inc.games || []).map(x => x[1]));
+    let h = '<div class="seg"><button class="btn ' + (moneyDay === 'today' ? 'on' : '') + '" data-day="today">اليوم</button>' +
+            '<button class="btn ' + (moneyDay === 'yesterday' ? 'on' : '') + '" data-day="yesterday">أمس</button></div>' +
+            '<div class="money"><div class="sub">المجموع</div><div class="big">' + money(inc.sum) + ' <span style="font-size:16px">د.ع</span></div></div>' +
+            '<div class="stats"><div class="box"><div class="chip" style="border:0;padding:0"><div class="n">' + inc.count + '</div><div class="l">جلسة</div></div></div>' +
+            '<div class="box"><div class="chip" style="border:0;padding:0"><div class="n">' + (inc.hours || 0).toFixed(1) + '</div><div class="l">ساعة</div></div></div>' +
+            '<div class="box"><div class="chip" style="border:0;padding:0"><div class="n">' + inc.open + '</div><div class="l">شغالة هسه</div></div></div></div>';
+    if ((inc.byPc || []).length) h += '<div class="box"><div style="font-weight:800;margin-bottom:6px">أكثر الأجهزة دخلاً</div>' +
+      inc.byPc.map(x => '<div class="row"><div class="lbl">' + esc(x[0]) + '</div><div class="track"><div class="fill" style="width:' + (x[1] / maxPc * 100) + '%"></div></div><div class="val">' + money(x[1]) + '</div></div>').join('') + '</div>';
+    if ((inc.games || []).length) h += '<div class="box" style="margin-top:10px"><div style="font-weight:800;margin-bottom:6px">أكثر الألعاب</div>' +
+      inc.games.map(x => '<div class="row"><div class="lbl" style="width:120px;direction:rtl;text-align:right;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + esc(x[0]) + '</div><div class="track"><div class="fill" style="width:' + (x[1] / maxG * 100) + '%;background:var(--blue)"></div></div><div class="val">' + x[1] + '</div></div>').join('') + '</div>';
+    if (!inc.count) h += '<div class="err" style="padding:20px">ماكو جلسات مسجلة لهذا اليوم بعد.</div>';
+    document.getElementById('moneyView').innerHTML = h;
+  }
+
+  function fillSheet(p) {
+    const s = p.online ? (ST[p.status] || [p.status, 'var(--blue)']) : ['مطفي', 'var(--grey)'];
+    const busy = p.online && (p.status === 'session' || p.status === 'playing');
+    let h = '<div class="title">' + esc(p.name) + '</div><div class="desc"><span style="color:' + s[1] + ';font-weight:700">' + esc(s[0]) + '</span>' +
+            (busy ? ' • باقي ' + fmtTime(p.remaining) : '') + (p.game ? ' • ' + esc(p.game) : '') + '</div>';
+    if (!p.online) {
+      h += '<div class="g2"><button class="btn green" data-act="wake">⚡ تشغيل الجهاز</button><button class="btn" data-close>إغلاق</button></div>';
+    } else {
+      if (busy) {
+        h += '<div class="g4"><button class="btn green" data-act="add" data-min="15">+15</button><button class="btn green" data-act="add" data-min="30">+30</button>' +
+             '<button class="btn green" data-act="add" data-min="60">+60</button><button class="btn" data-act="add" data-min="-15">−15</button></div>' +
+             '<div class="g2"><button class="btn blue" data-act="msg">💬 رسالة للزبون</button><button class="btn red" data-act="end">⏹ إنهاء الجلسة</button></div>';
+      } else {
+        h += '<div class="g4"><button class="btn green" data-act="start" data-min="30">▶ 30د</button><button class="btn green" data-act="start" data-min="60">▶ 60د</button>' +
+             '<button class="btn green" data-act="start" data-min="120">▶ 120د</button><button class="btn green" data-act="start" data-min="0">▶ رقم</button></div>';
+      }
+      h += '<div class="g3"><button class="btn" data-act="logout">🚪 طلوع ستيم</button><button class="btn blue" data-act="restart">🔄 إعادة تشغيل</button><button class="btn red" data-act="shutdown">⏻ إطفاء</button></div>' +
+           '<button class="btn" data-close style="margin-top:4px">إغلاق</button>';
+    }
+    document.getElementById('sheet').innerHTML = h;
+  }
+  function openSheet(key) {
+    const p = (state.pcs || []).find(x => x.key === key); if (!p) return;
+    openPc = key; fillSheet(p); haptic();
+    document.getElementById('sheetBg').style.display = 'block';
+    requestAnimationFrame(() => document.getElementById('sheet').classList.add('open'));
+  }
+  function closeSheet() {
+    openPc = null; document.getElementById('sheet').classList.remove('open');
+    setTimeout(() => document.getElementById('sheetBg').style.display = 'none', 200);
+  }
+
+  async function send(pc, action, minutes, text) {
+    const id = Math.random().toString(16).slice(2, 14) + Date.now().toString(16);
+    waiting[id] = 1;
+    try {
+      const r = await fetch(BASE + '/cmd.json', { method: 'PUT', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id, pc, action, minutes: minutes | 0, text: text || '' }) });
+      if (!r.ok) throw new Error(r.status);
+      toast('⏳ دا يرسل...', 15000); haptic('medium');
+    } catch (e) { delete waiting[id]; toast('ما وصل الأمر، جرب مرة ثانية'); }
+  }
+
+  const NAMES = { end: 'إنهاء الجلسة', restart: 'إعادة تشغيل', shutdown: 'إطفاء', logout: 'طلوع من ستيم' };
+  document.addEventListener('click', async ev => {
+    const t = ev.target.closest('[data-tab],[data-pc],[data-act],[data-close],[data-bulk],[data-day]');
+    if (!t) { if (ev.target.id === 'sheetBg') closeSheet(); return; }
+    if (t.dataset.tab) { tab = t.dataset.tab; document.querySelectorAll('.tab').forEach(x => x.classList.toggle('on', x === t));
+      document.getElementById('pcsView').style.display = tab === 'pcs' ? '' : 'none'; document.getElementById('moneyView').style.display = tab === 'money' ? '' : 'none';
+      if (state) render(); haptic(); return; }
+    if (t.dataset.day) { moneyDay = t.dataset.day; renderMoney(); haptic(); return; }
+    if (t.dataset.pc) { openSheet(t.dataset.pc); return; }
+    if (t.hasAttribute('data-close')) { closeSheet(); return; }
+    if (t.dataset.bulk) {
+      const b = t.dataset.bulk, label = { wake: 'تشغيل كل الأجهزة المطفية', restart: 'إعادة تشغيل كل الأجهزة', shutdown: 'إطفاء كل الأجهزة' }[b];
+      if (!await confirmBox(label + '؟' + (b === 'wake' ? '' : '\nالأجهزة اللي بيها زبائن تنترك.'))) return;
+      let force = '';
+      if (b !== 'wake' && await confirmBox('حتى الأجهزة اللي بيها زبائن؟\n(إلغاء = بس الفاضية)')) force = 'force';
+      send('*', b, 0, force); return;
+    }
+    const act = t.dataset.act, pc = openPc; if (!pc) return;
+    let min = parseInt(t.dataset.min || '0', 10), text = '';
+    if (act === 'start' && !min) { const v = await promptBox('كم دقيقة؟', true); min = parseInt((v || '').replace(/[^\d]/g, ''), 10); if (!min) return; }
+    if (act === 'msg') { text = await promptBox('الرسالة اللي تطلع على الشاشة:'); if (!text || !text.trim()) return; }
+    if (NAMES[act] && !await confirmBox('متأكد؟ ' + NAMES[act] + ' على ' + pc)) return;
+    if ((act === 'restart' || act === 'shutdown')) { const p = (state.pcs || []).find(x => x.key === pc); if (p && (p.status === 'session' || p.status === 'playing')) text = 'force'; }
+    send(pc, act, min, text);
+  });
+
+  setInterval(() => { document.getElementById('clock').textContent = new Date().toLocaleTimeString('ar-IQ', { hour: '2-digit', minute: '2-digit' }); }, 1000);
+  load(); timer = setInterval(load, 3000);
+})();
+</script>
+</body>
+</html>
