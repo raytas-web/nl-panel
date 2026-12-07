@@ -5,7 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
 <meta name="referrer" content="no-referrer">
 <title>Next Level</title>
-<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<script>window.onerror = function (m, u, l) { var d = document.getElementById("pcsView"); if (d) d.innerHTML = '<div class="err">خطأ بالصفحة: ' + String(m).replace(/</g, "&lt;") + " (" + l + ")</div>"; };</script>
+<script async src="https://telegram.org/js/telegram-web-app.js" onload="window.tgInit && tgInit()"></script>
 <style>
   :root {
     --bg: #0b0d12; --panel: #141821; --panel2: #1b202b; --line: #262c39;
@@ -89,7 +90,7 @@
     <div class="tab on" data-tab="pcs">الأجهزة</div>
     <div class="tab" data-tab="money">الدخل</div>
   </div>
-  <div id="pcsView"></div>
+  <div id="pcsView"><div class="err">جاري التحميل…</div></div>
   <div id="moneyView" style="display:none"></div>
 </div>
 
@@ -99,8 +100,12 @@
 
 <script>
 (function () {
-  const tg = window.Telegram && Telegram.WebApp;
-  if (tg) { tg.ready(); tg.expand(); try { tg.setHeaderColor('#0b0d12'); tg.setBackgroundColor('#0b0d12'); } catch (e) {} }
+  let tg = null;
+  window.tgInit = function () {
+    tg = window.Telegram && Telegram.WebApp;
+    if (tg) { try { tg.ready(); tg.expand(); tg.setHeaderColor('#0b0d12'); tg.setBackgroundColor('#0b0d12'); } catch (e) {} }
+  };
+  if (window.Telegram) tgInit();
 
   // المفتاح بالرابط (?k=..&db=..): تيليگرام يكتب بياناته بعد # فما نعتمد عليها
   const qp = new URLSearchParams(location.search), hp = new URLSearchParams(location.hash.slice(1));
@@ -153,7 +158,9 @@
       if (s) { state = s; render(); }
       const res = await (await fetch(BASE + '/res.json', { cache: 'no-store' })).json();
       if (res && res.id && waiting[res.id]) { delete waiting[res.id]; toast(res.text, 5000); haptic('medium'); }
-    } catch (e) { /* network blip */ }
+    } catch (e) {
+      if (!state) document.getElementById('pcsView').innerHTML = '<div class="err">ما گدرت أوصل للبيانات: ' + esc(e.message || e) + '<br>تأكد من الانترنت وارجع افتحها.</div>';
+    }
   }
 
   function render() {
