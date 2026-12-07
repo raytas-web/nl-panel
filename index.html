@@ -102,8 +102,9 @@
   const tg = window.Telegram && Telegram.WebApp;
   if (tg) { tg.ready(); tg.expand(); try { tg.setHeaderColor('#0b0d12'); tg.setBackgroundColor('#0b0d12'); } catch (e) {} }
 
-  const hp = new URLSearchParams(location.hash.slice(1));
-  const KEY = hp.get('k') || '', DB = (hp.get('db') || '').replace(/\/$/, '');
+  // المفتاح بالرابط (?k=..&db=..): تيليگرام يكتب بياناته بعد # فما نعتمد عليها
+  const qp = new URLSearchParams(location.search), hp = new URLSearchParams(location.hash.slice(1));
+  const KEY = qp.get('k') || hp.get('k') || '', DB = (qp.get('db') || hp.get('db') || '').replace(/\/$/, '');
   const app = document.getElementById('app');
   if (!/^[a-f0-9]{32}$/.test(KEY) || !/^https:\/\/[a-z0-9-]+(\.[a-z0-9-]+)*\.(firebaseio\.com|firebasedatabase\.app)$/.test(DB)) {
     app.innerHTML = '<div class="err">افتح اللوحة من زر البوت بتيليگرام.</div>';
