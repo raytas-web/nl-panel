@@ -10,11 +10,11 @@
   const UID = (claims.d || {}).uid || '';
   const DB = (qp.get('db') || 'https://nextlevel-7f200-default-rtdb.firebaseio.com').replace(/\/$/, '');
   const SELF_PC = 'M2';
-  const ALL = ['time', 'power', 'money', 'shots', 'logs', 'reserve', 'update', 'prices', 'alerts'];
+  const ALL = ['time', 'power', 'money', 'shots', 'logs', 'reserve', 'update', 'prices', 'alerts', 'music'];
   const ACTP = { start: 'time', add: 'time', end: 'time', msg: 'time', pause: 'time', resume: 'time', restart: 'power', shutdown: 'power', wake: 'power', lock: 'power', unlock: 'power', logout: 'power',
-                 shot: 'shots', reserve: 'reserve', unreserve: 'reserve', prices: 'prices', publish: 'update', stopupd: 'update' };
+                 shot: 'shots', reserve: 'reserve', unreserve: 'reserve', prices: 'prices', publish: 'update', stopupd: 'update', music: 'music' };
   const ACT_AR = { start: 'بدء جلسة', add: 'إضافة وقت', end: 'إنهاء الجلسة', msg: 'رسالة', logout: 'طلوع ستيم', restart: 'إعادة تشغيل', shutdown: 'إطفاء', wake: 'تشغيل',
-                   pause: 'إيقاف الوقت', resume: 'تكملة الوقت', lock: 'قفل', unlock: 'فتح القفل', shot: 'صورة الشاشة', reserve: 'حجز', unreserve: 'إلغاء الحجز', prices: 'الأسعار' };
+                   pause: 'إيقاف الوقت', resume: 'تكملة الوقت', lock: 'قفل', unlock: 'فتح القفل', shot: 'صورة الشاشة', reserve: 'حجز', unreserve: 'إلغاء الحجز', prices: 'الأسعار', music: 'الأغاني' };
 
   const pad = n => String(n).padStart(2, '0');
   const dayKey = d => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
@@ -146,6 +146,7 @@
       if (!D.rep || due('rep', 90)) { await rangeRecords(addDays(today0(), -59), new Date()); D.rep = { t: Date.now(), w: await periodReport(7), m: await periodReport(30) }; }
       return D.rep;
     }
+    if (path === '/music') { if (!can('music')) return null; return { M: await tryFb('music/M'), E: await tryFb('music/E') }; }
     if (path === '/log') { if (!can('logs')) return null; if (!D.log || due('log', 15)) D.log = { t: Date.now(), items: await activityList() }; return D.log; }
     return null;
   }
@@ -241,6 +242,26 @@
     logAct('نشر ' + r.tag + ' لـ ' + n + (force ? ' (إجباري)' : ''));
     return '🚀 انشر ' + r.tag + ' لـ ' + n + '.' + (force ? '\nإجباري: اللي بيها زبائن تتحدث بين الألعاب ويرجع وقتهم.' : '\nاللي بيها زبائن تتحدث بعد ما تخلص الجلسة.');
   }
+  // Music: the DJ for section M runs on M2 (always on); for E on an E PC that's on. A room keeps its host while it is on.
+  async function doMusic(text) {
+    let o; try { o = JSON.parse(text); } catch (e) { return 'الطلب مو صحيح'; }
+    const sec = o.sec === 'E' ? 'E' : 'M', room = /^R[1-6]$/.test(o.room) ? o.room : '';
+    if (!room) return 'اختار غرفة';
+    await refreshPcs();
+    const inSec = D.pcs.filter(p => p.online && p.name.indexOf(sec) === 0);
+    const cur = await tryFb('music/' + sec + '/' + room + '/host');
+    let host = inSec.find(p => p.key === cur || p.name === cur);
+    if (!host && (o.op === 'now' || o.op === 'add')) {
+      const rooms = await tryFb('music/' + sec) || {};
+      const used = Object.keys(rooms).map(k => rooms[k] && rooms[k].status !== 'idle' && rooms[k].host).filter(Boolean);
+      host = inSec.find(p => used.indexOf(p.key) >= 0)
+        || (sec === 'M' && inSec.find(p => p.key === SELF_PC))
+        || inSec.find(p => p.status === 'idle') || inSec[0];
+    }
+    if (!host) return o.op === 'now' || o.op === 'add' ? 'ماكو جهاز شغال بقسم ' + sec + ' يبث الأغاني' : 'ماكو أغنية شغالة بهاي الغرفة';
+    const r = await doOne(host.key, 'music', 0, JSON.stringify({ room, op: o.op, q: o.q || '', vol: o.vol | 0 }));
+    return r.replace(/^✅ [^:]+: /, '');
+  }
   const permsOf = s => String(s || '').split(',').map(x => x.trim()).filter(x => ALL.indexOf(x) >= 0).filter((x, i, a) => a.indexOf(x) === i).join(',');
   async function doStaff(action, text) {
     if (!D.me.owner) return 'بس المالك يگدر يدير الموظفين';
@@ -280,6 +301,7 @@
       const need = ACTP[act]; if (!need) return 'أمر مو معروف';
       if (!can(need)) return '⛔ ما عندك صلاحية لهذا';
       if (pc === '*upd') return await doUpdate(act, text);
+      if (pc === '*music') return await doMusic(text);
       if (act === 'prices') return await doPrices(text);
       const m = /^\*([ME]?)$/.exec(pc);
       if (m) return await doAll(act, text === 'force', m[1], (act === 'restart' || act === 'shutdown') ? '' : text);

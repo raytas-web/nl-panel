@@ -94,6 +94,20 @@
   .seg { display: flex; background: var(--surface); border-radius: 999px; padding: 4px; gap: 4px; margin-bottom: 12px; }
   .seg button { flex: 1; border: 0; background: none; padding: 8px 4px; border-radius: 999px; font-weight: 700; color: var(--muted); cursor: pointer; transition: background .2s, color .2s; font-size: 14px; }
   .seg button.on { background: var(--surface2); color: var(--text); }
+  .rooms { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 12px; }
+  .room { border: 2px solid transparent; background: var(--surface); border-radius: var(--r-sm); padding: 10px 8px; text-align: start; cursor: pointer; min-width: 0; }
+  .room b { display: block; font-size: 15px; }
+  .room small { display: block; font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 2px; }
+  .room.live small { color: var(--play); font-weight: 700; }
+  .room.on { border-color: var(--play); background: var(--surface2); }
+  .np-t { font-weight: 900; font-size: 18px; line-height: 1.4; }
+  .np-s { color: var(--muted); font-size: 13px; margin-top: 2px; }
+  .bar { height: 6px; background: var(--surface2); border-radius: 3px; margin-top: 12px; overflow: hidden; }
+  .bar i { display: block; height: 100%; background: var(--play); border-radius: 3px; transition: width 1s linear; }
+  .np-time { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); margin-top: 4px; direction: ltr; }
+  .vol { display: grid; grid-template-columns: 56px 1fr 56px; gap: 8px; align-items: center; text-align: center; font-weight: 800; margin-top: 8px; }
+  .np-q { margin-top: 12px; font-size: 14px; line-height: 1.8; }
+  .card.np { margin-bottom: 10px; }
 
   .btns { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
   .btns.two { grid-template-columns: 1fr 1fr; } .btns.four { grid-template-columns: repeat(4, 1fr); } .btns.one { grid-template-columns: 1fr; }
@@ -223,7 +237,7 @@
                updating: ['يحدّث ستيم', 'var(--info)', 'on-other'], desktop: ['وضع الإدارة', 'var(--info)', 'on-other'], locked: ['مقفول', 'var(--info)', 'on-other'], shutting: ['دا ينطفي', 'var(--off)', ''] };
   const stOf = p => p.online ? (ST[p.status] || [p.status, 'var(--info)', 'on-other']) : ['مطفي', 'var(--off)', ''];
   const busy = p => p.online && (p.status === 'session' || p.status === 'playing');
-  const PERM = { time: 'الجلسات والوقت', power: 'تشغيل وإطفاء وقفل', money: 'الدخل والتقارير', shots: 'صورة الشاشة', logs: 'السجل', reserve: 'الحجز', update: 'نشر التحديث', prices: 'الأسعار', alerts: 'التنبيهات' };
+  const PERM = { time: 'الجلسات والوقت', power: 'تشغيل وإطفاء وقفل', money: 'الدخل والتقارير', shots: 'صورة الشاشة', logs: 'السجل', reserve: 'الحجز', update: 'نشر التحديث', prices: 'الأسعار', alerts: 'التنبيهات', music: 'الأغاني' };
 
   let state = null, rep = null, logd = null, tab = 'home', openPc = null, waiting = {}, timer = null, period = 'w', adminTab = '';
   let firstHall = true, pcFilter = 'all';
@@ -277,6 +291,7 @@
     pcs: '<svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>',
     rep: '<svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>',
     log: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
+    music: '<svg viewBox="0 0 24 24"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>',
     adm: '<svg viewBox="0 0 24 24"><path d="M12 2l8 4v6c0 5-3.5 8.5-8 10-4.5-1.5-8-5-8-10V6z"/><path d="M9 12l2 2 4-4"/></svg>'
   };
   function adminTabs() { const t = []; if (state.me.owner) t.push(['staff', 'الموظفين']); if (can('update')) t.push(['upd', 'التحديث']); if (can('prices')) t.push(['prices', 'الأسعار']); if (state.me.owner) t.push(['alerts', 'التنبيهات']); return t; }
@@ -284,6 +299,7 @@
     const t = [['home', 'الرئيسية'], ['pcs', 'الأجهزة']];
     if (can('money')) t.push(['rep', 'التقارير']);
     if (can('logs')) t.push(['log', 'السجل']);
+    if (DIRECT && can('music')) t.push(['music', 'الأغاني']);
     if (adminTabs().length) t.push(['adm', 'الإدارة']);
     return t;
   }
@@ -303,7 +319,7 @@
     const ae = document.activeElement; if (ae && ae.tagName === 'INPUT' && view.contains(ae)) return;
     if (tab === 'adm' && (adminTab === 'prices' || adminTab === 'alerts') && view.dataset.tab === 'adm-' + adminTab) return;
     const y = window.scrollY;
-    view.innerHTML = { home: renderHome, pcs: renderPcs, rep: renderRep, log: renderLog, adm: renderAdmin }[tab]();
+    view.innerHTML = { home: renderHome, pcs: renderPcs, rep: renderRep, log: renderLog, music: renderMusic, adm: renderAdmin }[tab]();
     view.dataset.tab = tab === 'adm' ? 'adm-' + adminTab : tab;
     window.scrollTo(0, y);
   }
@@ -311,7 +327,7 @@
     tab = k; haptic(); view.dataset.tab = '';
     view.classList.remove('view'); void view.offsetWidth; view.classList.add('view');
     window.scrollTo(0, 0); render();
-    if (k === 'rep') loadRep(); if (k === 'log') loadLog();
+    if (k === 'rep') loadRep(); if (k === 'log') loadLog(); if (k === 'music') loadMusic();
   }
 
   // الرئيسية
@@ -482,6 +498,39 @@
     return h;
   }
 
+  // الأغاني (بوت 🎵 DJ بالدردشة الصوتية)
+  let musicd = null, mSec = 'M', mRoom = 'R1';
+  async function loadMusic() { try { musicd = await get('/music'); if (tab === 'music') render(); } catch (e) {} }
+  const mmss = s => { s = Math.max(0, s | 0); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
+  function roomState(sec, r) { const m = musicd && musicd[sec] && musicd[sec][r]; return m && m.status && m.status !== 'idle' && Date.now() - (m.t || 0) < 60000 ? m : null; }
+  function renderMusic() {
+    const MST = { loading: 'دا يجيب الأغنية…', playing: 'شغالة', paused: 'موگفة مؤقتاً', error: 'ما اشتغلت' };
+    let h = '<h2>الأغاني</h2><div class="seg"><button class="' + (mSec === 'M' ? 'on' : '') + '" data-msec="M">قسم M</button><button class="' + (mSec === 'E' ? 'on' : '') + '" data-msec="E">قسم E</button></div>';
+    h += '<div class="rooms">';
+    for (let i = 1; i <= 6; i++) {
+      const r = 'R' + i, m = roomState(mSec, r);
+      h += '<button class="room' + (r === mRoom ? ' on' : '') + (m ? ' live' : '') + '" data-mroom="' + r + '"><b>غرفة ' + i + '</b><small>' + (m ? '♪ ' + esc(m.title || '') : 'هادئة') + '</small></button>';
+    }
+    h += '</div>';
+    const m = roomState(mSec, mRoom);
+    h += '<div class="card np">';
+    if (m) {
+      const pct = m.dur ? Math.min(100, m.pos / m.dur * 100) : 0;
+      h += '<div class="np-t">' + esc(m.title || '') + '</div><div class="np-s">' + (MST[m.status] || '') + (m.status === 'error' && m.error ? ': ' + esc(m.error) : '') + '</div>';
+      if (m.dur) h += '<div class="bar"><i style="width:' + pct + '%"></i></div><div class="np-time"><span>' + mmss(m.pos) + '</span><span>' + mmss(m.dur) + '</span></div>';
+      h += '<div class="btns" style="margin-top:12px">' +
+        (m.status === 'paused' ? '<button class="btn main" data-mop="resume">▶️ كمّل</button>' : '<button class="btn" data-mop="pause">⏸ وگّف</button>') +
+        '<button class="btn" data-mop="skip">⏭ الجاية</button><button class="btn bad" data-mop="stop">⏹ طفّي</button></div>';
+      h += '<div class="vol"><button class="btn" data-mvol="-10" aria-label="خفّض الصوت">−</button><span>🔊 ' + (m.vol | 0) + '%</span><button class="btn" data-mvol="10" aria-label="علّي الصوت">+</button></div>';
+      if (m.queue && m.queue.length) h += '<div class="np-q"><div class="np-s">بعدها:</div>' + m.queue.map((x, i) => '<div>' + (i + 1) + '. ' + esc(x) + '</div>').join('') + '</div>';
+    } else h += '<div class="np-s" style="padding:6px 0">ماكو أغنية بغرفة ' + mRoom.slice(1) + ' (قسم ' + mSec + '). اكتب اسم أغنية أو الصق رابط يوتيوب.</div>';
+    h += '</div>';
+    h += '<div class="card"><div class="field" style="margin:0 0 10px"><label for="mq">أغنية أو رابط يوتيوب</label><input type="text" id="mq" maxlength="300" placeholder="مثلاً: فيروز صباح الخير" enterkeyhint="search"></div>' +
+         '<div class="btns two"><button class="btn main" data-mop="now">▶️ شغّل هسه</button><button class="btn" data-mop="add">➕ ضيف للقائمة</button></div></div>';
+    h += '<div class="note">الأغنية يسمعها بس اللي داخلين غرفة ' + mRoom.slice(1) + ' بالدردشة الصوتية بقسم ' + mSec + '، ويطلع بالغرفة عضو اسمه 🎵 DJ.</div>';
+    return h;
+  }
+
   // النقر
   const NAMES = { end: 'إنهاء الجلسة', restart: 'إعادة تشغيل', shutdown: 'إطفاء', logout: 'طلوع من ستيم', lock: 'قفل الجهاز' };
   document.addEventListener('click', async ev => {
@@ -496,6 +545,15 @@
     if (d.tab) { switchTab(d.tab); return; }
     if (d.filter) { pcFilter = d.filter; haptic(); render(); return; }
     if (d.period) { period = d.period; haptic(); render(); return; }
+    if (d.msec) { mSec = d.msec; haptic(); render(); return; }
+    if (d.mroom) { mRoom = d.mroom; haptic(); render(); return; }
+    if (d.mop || d.mvol) {
+      const body = { sec: mSec, room: mRoom, op: d.mop || 'vol' };
+      if (d.mop === 'now' || d.mop === 'add') { const q = (($('mq') || {}).value || '').trim(); if (!q) { toast('اكتب اسم الأغنية أو الرابط'); return; } body.q = q; $('mq').value = ''; $('mq').blur(); }
+      if (d.mop === 'stop' && !await confirmBox('تطفّي الأغاني بغرفة ' + mRoom.slice(1) + '؟', 'طفّي', 'bad')) return;
+      if (d.mvol) { const m = roomState(mSec, mRoom); body.vol = Math.max(0, Math.min(100, ((m && m.vol) || 70) + (+d.mvol))); }
+      send('*music', 'music', 0, JSON.stringify(body)); setTimeout(loadMusic, 1500); return;
+    }
     if (d.adm) { adminTab = d.adm; haptic(); view.dataset.tab = ''; render(); return; }
     if (d.pc && !t.classList.contains('uchip')) { openSheet(d.pc); return; }
     if (t.hasAttribute('data-close')) { closeSheet(); return; }
@@ -561,6 +619,7 @@
   }
   load(); timer = setInterval(load, DIRECT ? 2000 : 3000);
   setInterval(() => { if (tab === 'rep') loadRep(); if (tab === 'log') loadLog(); }, 30000);
+  setInterval(() => { if (tab === 'music') loadMusic(); }, 2000);
 })();
 </script>
 </body>
