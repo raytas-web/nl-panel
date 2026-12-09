@@ -5,7 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
 <meta name="referrer" content="no-referrer">
 <meta name="theme-color" content="#121428">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Next Level">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-180.png">
 <title>Next Level</title>
+<script src="direct.js?v=1"></script>
 <script>window.onerror = function (m, u, l) { var d = document.getElementById("view"); if (d) d.innerHTML = '<div class="empty">خطأ بالصفحة: ' + String(m).replace(/</g, "&lt;") + " (" + l + ")</div>"; };</script>
 <style>
   :root {
@@ -199,7 +206,10 @@
   const qp = new URLSearchParams(location.search), hp = new URLSearchParams(location.hash.slice(1));
   const KEY = qp.get('k') || hp.get('k') || '', DB = (qp.get('db') || hp.get('db') || '').replace(/\/$/, '');
   const view = document.getElementById('view');
-  if (!/^[a-f0-9]{32}$/.test(KEY) || !/^https:\/\/[a-z0-9-]+(\.[a-z0-9-]+)*\.(firebaseio\.com|firebasedatabase\.app)$/.test(DB)) {
+  const DIRECT = window.NLDirect && window.NLDirect.ok ? window.NLDirect : null;
+  const IN_TG = !!window.TelegramWebviewProxy;
+  if (DIRECT) document.documentElement.classList.add('direct');
+  if (!DIRECT && !/^[a-f0-9]{32}$/.test(KEY) || !DIRECT &&!/^https:\/\/[a-z0-9-]+(\.[a-z0-9-]+)*\.(firebaseio\.com|firebasedatabase\.app)$/.test(DB)) {
     view.innerHTML = '<div class="empty">افتح اللوحة من زر البوت بتيليگرام.</div>'; return;
   }
   const BASE = DB + '/panel/' + KEY;
@@ -232,8 +242,9 @@
   const confirmBox = (text, yes, cls) => modal('<div style="font-weight:800;font-size:17px;line-height:1.6;margin-bottom:16px">' + esc(text).replace(/\n/g, '<br>') + '</div><div class="btns two"><button class="btn ' + (cls || 'main') + '" data-m="ok">' + esc(yes || 'إي') + '</button><button class="btn ghost" data-m="no">لا</button></div>');
   const promptBox = (text, numeric, ph) => modal('<div style="font-weight:800;margin-bottom:12px">' + esc(text) + '</div><input type="' + (numeric ? 'number' : 'text') + '" ' + (numeric ? 'inputmode="numeric"' : '') + ' maxlength="200" placeholder="' + esc(ph || '') + '"><div class="btns two" style="margin-top:12px"><button class="btn main" data-m="ok">إرسال</button><button class="btn ghost" data-m="no">إلغاء</button></div>');
 
-  async function get(path) { const r = await fetch(BASE + path + '.json', { cache: 'no-store' }); if (r.status === 401) throw new Error('401'); return r.json(); }
+  async function get(path) { if (DIRECT) return DIRECT.get(path); const r = await fetch(BASE + path + '.json', { cache: 'no-store' }); if (r.status === 401) throw new Error('401'); return r.json(); }
   async function send(pc, action, minutes, text) {
+    if (DIRECT) { waiting[DIRECT.send(pc, action, minutes, text)] = action; toast('⏳ دا يرسل…', 20000); haptic('medium'); return; }
     const id = Math.random().toString(16).slice(2, 12) + Date.now().toString(16);
     waiting[id] = action;
     try {
@@ -249,7 +260,7 @@
       const res = await get('/res');
       if (res && res.id && waiting[res.id]) { const a = waiting[res.id]; delete waiting[res.id]; onResult(a, res.text); }
     } catch (e) {
-      if (e.message === '401') { view.innerHTML = '<div class="empty">انتهت صلاحية الرابط.<br>ارجع للبوت ودوس "فتح اللوحة" من جديد.</div>'; $('nav').innerHTML = ''; clearInterval(timer); return; }
+      if (e.message === '401') { view.innerHTML = DIRECT ? '<div class="empty">هذا الرابط موگوف.<br>اطلب رابط جديد من المالك.</div>' : '<div class="empty">انتهت صلاحية الرابط.<br>ارجع للبوت ودوس "فتح اللوحة" من جديد.</div>'; $('nav').innerHTML = ''; clearInterval(timer); return; }
       if (!state) view.innerHTML = '<div class="empty">ما گدرت أوصل للبيانات.<br>تأكد من الانترنت وارجع افتحها.</div>';
     }
   }
@@ -478,7 +489,8 @@
     const t = ev.target.closest('button,[data-u],[data-al]');
     if (!t) return;
     const d = t.dataset;
-    if (d.share) { const u = 'https://t.me/share/url?url=' + encodeURIComponent(d.share) + '&text=' + encodeURIComponent('رابط دخولك لبوت Next Level'); if (window.TelegramWebviewProxy) tgPost('web_app_open_tg_link', { path_full: u.replace('https://t.me', '') }); else window.open(u, '_blank'); return; }
+    if (d.share && !IN_TG && navigator.share) { try { await navigator.share({ title: 'Next Level', text: 'رابط لوحة Next Level مالتك. افتحه بسفاري وضيفه للشاشة الرئيسية.', url: d.share }); } catch (e) {} return; }
+    if (d.share) { const u ='https://t.me/share/url?url=' + encodeURIComponent(d.share) + '&text=' + encodeURIComponent('رابط دخولك لبوت Next Level'); if (window.TelegramWebviewProxy) tgPost('web_app_open_tg_link', { path_full: u.replace('https://t.me', '') }); else window.open(u, '_blank'); return; }
     if (d.copy) { try { await navigator.clipboard.writeText(d.copy); toast('انسخ الرابط'); } catch (e) { toast('ما گدرت أنسخ، دوس على الرابط مطولاً'); } return; }
     if (t.closest('.modal')) return;
     if (d.tab) { switchTab(d.tab); return; }
@@ -542,7 +554,12 @@
     document.querySelectorAll('[data-pp]').forEach(i => { priceDraft.p[+i.dataset.pp][1] = parseInt(i.value || '0', 10) || 0; });
   }
 
-  load(); timer = setInterval(load, 3000);
+  if (DIRECT) DIRECT.onRes = () => load();
+  // iPhone: suggest adding to the home screen once (Safari only, not already installed)
+  if (DIRECT && !IN_TG && /iPhone|iPad/.test(navigator.userAgent) && !navigator.standalone && !localStorage.getItem('nl_a2hs')) {
+    setTimeout(() => { localStorage.setItem('nl_a2hs', '1'); modal('<div style="font-weight:900;font-size:18px;margin-bottom:8px">خليها تطبيق بالآيفون</div><div style="line-height:1.9;color:var(--muted)">١. دوس زر المشاركة <b style="color:var(--text)">⬆︎</b> جوّا بسفاري<br>٢. اختار <b style="color:var(--text)">إضافة إلى الشاشة الرئيسية</b><br>٣. دوس <b style="color:var(--text)">إضافة</b><br><br>تطلع أيقونة Next Level وتفتح كتطبيق، بدون تيليگرام.</div><div class="btns one" style="margin-top:14px"><button class="btn main" data-m="no">تمام</button></div>'); }, 1500);
+  }
+  load(); timer = setInterval(load, DIRECT ? 2000 : 3000);
   setInterval(() => { if (tab === 'rep') loadRep(); if (tab === 'log') loadLog(); }, 30000);
 })();
 </script>
