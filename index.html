@@ -448,6 +448,36 @@
     send(pc, 'launch', min, name);
   }
 
+  // ساعات الزحمة: بكل ساعة كم جهاز چان مشغول بالمعدل، مرتبة حسب وقت الدوام
+  function hourName(h) {
+    const n = (h % 12) || 12;
+    const w = h === 0 ? 'بالليل' : h < 5 ? 'بالليل' : h < 12 ? 'الصبح' : h < 15 ? 'الظهر' : h < 18 ? 'العصر' : 'بالليل';
+    return n + ' ' + w;
+  }
+  const hourRange = (a, b) => { const x = hourName(a), y = hourName(b % 24); return x.split(' ')[1] === y.split(' ')[1] ? x.split(' ')[0] + ' – ' + y : x + ' – ' + y; };
+  function renderPeak(pk, label) {
+    let h = '<h3>ساعات الزحمة</h3>';
+    if (!pk.length || Math.max(...pk) <= 0) return h + '<div class="empty" style="padding:16px">ماكو بيانات كافية بعد.</div>';
+    const total = (state.pcs || []).length || 0, max = Math.max(...pk);
+    // الدوام: نبدي من بعد أطول فترة سكوت (حتى لو المحل يسهر لبعد 12)
+    let bestLen = -1, bestEnd = 6;
+    for (let s = 0; s < 24; s++) { let l = 0; while (l < 24 && pk[(s + l) % 24] < 0.05) l++; if (l > bestLen) { bestLen = l; bestEnd = (s + l) % 24; } }
+    const order = []; for (let i = 0; i < 24; i++) { const hh = (bestEnd + i) % 24; if (pk[hh] >= 0.05) order.push(hh); }
+    // أزحم ساعتين ورا بعض، وأهدأ ساعة بالدوام
+    let rush = order[0], rv = -1; for (let i = 0; i < order.length; i++) { const v = pk[order[i]] + (pk[(order[i] + 1) % 24] || 0); if (v > rv) { rv = v; rush = order[i]; } }
+    let calm = order[0]; order.forEach(x => { if (pk[x] < pk[calm]) calm = x; });
+    const lvl = v => v >= max * 0.66 ? ['زحمة', '#ff5a6e'] : v >= max * 0.33 ? ['متوسط', '#ffb347'] : ['هادي', '#3ecf8e'];
+    const pcs = v => { const r = Math.round(v); return r <= 0 ? 'أقل من جهاز' : r === 1 ? 'جهاز واحد' : r === 2 ? 'جهازين' : r + ' أجهزة'; };
+    const rushAvg = (pk[rush] + (pk[(rush + 1) % 24] || 0)) / 2;
+    h += '<div style="font-size:13px;color:var(--muted);margin:-4px 0 10px;line-height:1.6">كم جهاز يكون مشغول بالمعدل بكل ساعة (' + esc(label) + ')' + (total ? '، من أصل ' + total + ' جهاز' : '') + '</div>';
+    h += '<div class="btns two" style="margin-bottom:12px">' +
+      '<div class="chart" style="padding:12px"><div style="font-size:12px;color:var(--muted)">🔥 أزحم وقت</div><div style="font-weight:800;font-size:17px;margin:4px 0">' + esc(hourRange(rush, rush + 2)) + '</div><div style="font-size:12px;color:var(--muted)">بالمعدل ' + pcs(rushAvg) + ' مشغولة</div></div>' +
+      '<div class="chart" style="padding:12px"><div style="font-size:12px;color:var(--muted)">😴 أهدأ وقت بالدوام</div><div style="font-weight:800;font-size:17px;margin:4px 0">' + esc(hourRange(calm, calm + 1)) + '</div><div style="font-size:12px;color:var(--muted)">بالمعدل ' + pcs(pk[calm]) + '</div></div></div>';
+    h += '<div class="chart">' + order.map(x => { const L = lvl(pk[x]); return '<div class="hbar" style="--c:' + L[1] + ';grid-template-columns:92px 1fr 78px"><span class="lbl">' + esc(hourName(x)) + '</span><span class="track"><span class="fill" style="display:block;width:' + Math.max(3, pk[x] / max * 100) + '%"></span></span><span style="font-size:12px;text-align:left;color:' + L[1] + '">' + pcs(pk[x]) + '</span></div>'; }).join('') +
+      '<div style="display:flex;gap:14px;justify-content:center;font-size:12px;color:var(--muted);margin-top:8px"><span><b style="color:#ff5a6e">●</b> زحمة</span><span><b style="color:#ffb347">●</b> متوسط</span><span><b style="color:#3ecf8e">●</b> هادي</span></div></div>';
+    return h;
+  }
+
   // التقارير
   function renderRep() {
     let h = '<h2>التقارير</h2><div class="seg"><button class="' + (period === 'w' ? 'on' : '') + '" data-period="w">آخر 7 أيام</button><button class="' + (period === 'm' ? 'on' : '') + '" data-period="m">آخر 30 يوم</button></div>';
@@ -457,8 +487,7 @@
          (d !== null ? '<span class="delta ' + (d >= 0 ? 'up' : 'down') + ' num">' + (d >= 0 ? '+' : '') + d + '%<br><small style="font-weight:600">عن اللي قبلها</small></span>' : '') + '</div>';
     const daily = r.daily || [], mx = Math.max(1, ...daily.map(x => x[1]));
     if (daily.length) h += '<h3>كل يوم</h3><div class="chart"><div class="bars">' + daily.map((x, i) => '<div style="--i:' + i + ';height:' + Math.max(2, x[1] / mx * 100) + '%" title="' + esc(x[0] + ': ' + money(x[1])) + '"></div>').join('') + '</div><div class="axis"><span>' + esc(daily[0][0]) + '</span><span>' + esc(daily[daily.length - 1][0]) + '</span></div></div>';
-    const pk = r.peak || [], pm = Math.max(0.01, ...pk), top = pk.indexOf(Math.max(...pk));
-    h += '<h3>ساعات الزحمة' + (pk.length && pk[top] > 0 ? ' (أكثرها الساعة ' + ((top % 12) || 12) + (top < 12 ? ' ص' : ' م') + ')' : '') + '</h3><div class="chart"><div class="bars peak">' + pk.map((v, i) => '<div class="' + (i === top && v > 0 ? 'hot' : '') + '" style="--i:' + i + ';height:' + Math.max(2, v / pm * 100) + '%" title="الساعة ' + i + '"></div>').join('') + '</div><div class="axis"><span>12 ص</span><span>6 ص</span><span>12 ظ</span><span>6 م</span><span>11 م</span></div></div>';
+    h += renderPeak(r.peak || [], period === 'w' ? 'آخر 7 أيام' : 'آخر 30 يوم');
     const hb = (list, c, fmt) => list.length ? '<div class="card">' + list.map(x => { const m = Math.max(...list.map(y => y[1])) || 1; return '<div class="hbar"><span class="lbl">' + esc(x[0]) + '</span><div class="track"><div class="fill" style="--c:' + c + ';width:' + Math.max(2, x[1] / m * 100) + '%"></div></div><span class="num" style="font-size:12px;color:var(--muted)">' + fmt(x) + '</span></div>'; }).join('') + '</div>' : '<div class="empty" style="padding:16px">ماكو بيانات بعد</div>';
     h += '<h3>أكثر الألعاب</h3>' + hb(r.games || [], 'var(--info)', x => x[1] + ' مرة');
     h += '<h3>منو فتح الجلسات</h3>' + hb((r.staff || []).map(x => [x[0], x[1], x[2]]), 'var(--busy)', x => x[1] + ' جلسة، ' + money(x[2]));
