@@ -239,6 +239,7 @@
   const busy = p => p.online && (p.status === 'session' || p.status === 'playing');
   const PERM = { time: 'الجلسات والوقت', power: 'تشغيل وإطفاء وقفل', money: 'الدخل والتقارير', shots: 'صورة الشاشة', logs: 'السجل', reserve: 'الحجز', update: 'نشر التحديث', prices: 'الأسعار', alerts: 'التنبيهات', music: 'الأغاني' };
 
+  let probd = null, probNew = 0, probSeen = +(localStorage.getItem('nl_probseen') || 0), gamesCache = {};
   let state = null, rep = null, logd = null, tab = 'home', openPc = null, waiting = {}, timer = null, period = 'w', adminTab = '';
   let firstHall = true, pcFilter = 'all';
   const can = p => state && state.me && (state.me.owner || (state.me.perms || []).indexOf(p) >= 0);
@@ -280,10 +281,19 @@
   }
   async function onResult(action, text) {
     if (text && text.indexOf('INVITE|') === 0) { toast('', 1); showInvite(text.slice(7)); return; }
+    if (text && text.indexOf('GAMES|') === 0) { toast('', 1); const i = text.indexOf('|', 6); gamesCache[text.slice(6, i)] = text.slice(i + 1); pickGame(text.slice(6, i)); return; }
     toast(text, 6000); haptic('heavy');
     if (action === 'shot' && /📸/.test(text)) { const sh = await get('/shot'); if (sh && sh.img) modal('<div style="font-weight:800;margin-bottom:10px">' + esc(sh.pc) + ' • ' + ago(sh.at) + '</div><img alt="صورة شاشة ' + esc(sh.pc) + '" src="data:image/jpeg;base64,' + sh.img + '"><div class="btns one" style="margin-top:12px"><button class="btn ghost" data-m="no">سكّر</button></div>'); }
   }
   async function loadRep() { try { rep = await get('/rep'); if (tab === 'rep') render(); } catch (e) {} }
+  async function loadProb() {
+    try {
+      probd = await get('/prob');
+      const items = (probd && probd.items) || [];
+      if (tab === 'prob') { if (items.length) { probSeen = items[0][0]; localStorage.setItem('nl_probseen', probSeen); } probNew = 0; render(); }
+      else { const n = items.filter(x => x[0] > probSeen).length; if (n !== probNew) { probNew = n; renderNav(); } }
+    } catch (e) {}
+  }
   async function loadLog() { try { logd = await get('/log'); if (tab === 'log') render(); } catch (e) {} }
 
   const ICON = {
@@ -291,6 +301,7 @@
     pcs: '<svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>',
     rep: '<svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>',
     log: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
+    prob: '<svg viewBox="0 0 24 24"><path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18v.5"/></svg>',
     music: '<svg viewBox="0 0 24 24"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>',
     adm: '<svg viewBox="0 0 24 24"><path d="M12 2l8 4v6c0 5-3.5 8.5-8 10-4.5-1.5-8-5-8-10V6z"/><path d="M9 12l2 2 4-4"/></svg>'
   };
@@ -298,6 +309,7 @@
   function tabs() {
     const t = [['home', 'الرئيسية'], ['pcs', 'الأجهزة']];
     if (can('money')) t.push(['rep', 'التقارير']);
+    if (can('logs')) t.push(['prob', 'المشاكل' + (probNew ? ' (' + probNew + ')' : '')]);
     if (can('logs')) t.push(['log', 'السجل']);
     if (DIRECT && can('music')) t.push(['music', 'الأغاني']);
     if (adminTabs().length) t.push(['adm', 'الإدارة']);
@@ -319,7 +331,7 @@
     const ae = document.activeElement; if (ae && ae.tagName === 'INPUT' && view.contains(ae)) return;
     if (tab === 'adm' && (adminTab === 'prices' || adminTab === 'alerts') && view.dataset.tab === 'adm-' + adminTab) return;
     const y = window.scrollY;
-    view.innerHTML = { home: renderHome, pcs: renderPcs, rep: renderRep, log: renderLog, music: renderMusic, adm: renderAdmin }[tab]();
+    view.innerHTML = { home: renderHome, pcs: renderPcs, rep: renderRep, prob: renderProb, log: renderLog, music: renderMusic, adm: renderAdmin }[tab]();
     view.dataset.tab = tab === 'adm' ? 'adm-' + adminTab : tab;
     window.scrollTo(0, y);
   }
@@ -327,7 +339,7 @@
     tab = k; haptic(); view.dataset.tab = '';
     view.classList.remove('view'); void view.offsetWidth; view.classList.add('view');
     window.scrollTo(0, 0); render();
-    if (k === 'rep') loadRep(); if (k === 'log') loadLog(); if (k === 'music') loadMusic();
+    if (k === 'rep') loadRep(); if (k === 'log') loadLog(); if (k === 'music') loadMusic(); if (k === 'prob') loadProb();
   }
 
   // الرئيسية
@@ -399,6 +411,7 @@
         }
       }
       const extra = [];
+      if (can('time')) extra.push('<button class="btn go" data-launch="1">🎮 شغّل لعبة</button>');
       if (can('shots')) extra.push('<button class="btn" data-act="shot">📸 صورة الشاشة</button>');
       if (can('reserve')) extra.push('<button class="btn" data-act="reserve">📌 حجز</button>', '<button class="btn" data-act="unreserve">إلغاء الحجز</button>');
       if (extra.length) h += '<div class="sh-sec">أدوات</div><div class="btns">' + extra.join('') + '</div>';
@@ -410,6 +423,30 @@
   }
   function openSheet(k) { openPc = k; fillSheet(); haptic(); $('shade').classList.add('show'); $('sheet').classList.add('show'); }
   function closeSheet() { openPc = null; $('shade').classList.remove('show'); $('sheet').classList.remove('show'); }
+
+  // تشغيل لعبة على جهاز من التلفون
+  const TABN = { single: 'سنكل', online: 'أونلاين', lan: 'لان', launcher: 'برامج' };
+  async function pickGame(pc) {
+    const raw = gamesCache[pc] || '';
+    const list = raw.split('\n').filter(Boolean).map(l => l.split('\t'));
+    if (!list.length) { toast('ماكو قائمة ألعاب من ' + pc + ' بعد. لازم يكون محدّث للنسخة الجديدة وشغال.', 6000); return; }
+    const choose = (html, setup) => new Promise(res => {
+      const w = document.createElement('div'); w.className = 'modal'; w.innerHTML = '<div class="box">' + html + '</div>';
+      document.body.appendChild(w); if (setup) setup(w);
+      w.addEventListener('click', e => { const b = e.target.closest('[data-v]'); if (b) { w.remove(); res(b.dataset.v); } else if (e.target === w) { w.remove(); res(''); } });
+    });
+    const rowsHtml = list.map(([n, c]) => '<button class="btn gpick" data-v="' + esc(n) + '" data-n="' + esc(n.toLowerCase()) + '" style="justify-content:space-between;width:100%;margin-bottom:6px"><span>' + esc(n) + '</span><small style="color:var(--muted)">' + esc(TABN[c] || c || '') + '</small></button>').join('');
+    const name = await choose('<div style="font-weight:800;margin-bottom:10px">شنو تشغّل على ' + esc(pc) + '؟</div><input type="text" placeholder="دوّر على لعبة" style="margin-bottom:10px"><div style="max-height:55vh;overflow:auto">' + rowsHtml + '</div><div class="btns one" style="margin-top:10px"><button class="btn ghost" data-v="">إلغاء</button></div>',
+      w => { const inp = w.querySelector('input'); inp.oninput = () => { const q = inp.value.trim().toLowerCase(); w.querySelectorAll('.gpick').forEach(b => b.style.display = !q || b.dataset.n.indexOf(q) >= 0 ? '' : 'none'); }; });
+    if (!name) return;
+    const p = (state.pcs || []).find(x => x.key === pc);
+    let min = 0;
+    if (!p || !busy(p)) {
+      min = parseInt(await choose('<div style="font-weight:800;margin-bottom:12px">' + esc(pc) + ' ما بيه جلسة. كم وقت تبدي ويا ' + esc(name) + '؟</div><div class="btns four"><button class="btn go" data-v="30">30د</button><button class="btn go" data-v="60">ساعة</button><button class="btn go" data-v="120">ساعتين</button><button class="btn ghost" data-v="">إلغاء</button></div>'), 10) || 0;
+      if (!min) return;
+    } else if (!await confirmBox('تشغّل ' + name + ' على ' + pc + '؟', 'شغّل')) return;
+    send(pc, 'launch', min, name);
+  }
 
   // التقارير
   function renderRep() {
@@ -430,6 +467,14 @@
   }
 
   // السجل
+  // المشاكل: كل مشكلة تصير بأي جهاز تطلع هنا أول بأول
+  const PK = { game: ['🎮', 'لعبة'], steam: ['🟦', 'ستيم'], vpn: ['🛡', 'VPN'], disk: ['💽', 'الهارد'], update: ['🔄', 'التحديث'], error: ['⚠️', 'البرنامج'] };
+  function renderProb() {
+    let h = '<h2>المشاكل</h2><div style="font-size:13px;color:var(--muted);margin:-6px 0 12px">كل مشكلة تصير بالأجهزة تطلع هنا خلال ثواني (آخر 3 أيام)</div>';
+    if (!probd || !probd.items) return h + '<div class="empty">دا يجيب المشاكل…</div>';
+    if (!probd.items.length) return h + '<div class="empty">✓ ماكو مشاكل. كلشي شغال عدل.</div>';
+    return h + '<div class="tl">' + probd.items.map(x => { const k = PK[x[2]] || ['•', x[2]]; return '<div class="ev"><div class="a"><b>' + esc(x[1]) + '</b> ' + k[0] + ' ' + esc(x[3]) + '</div><div class="m">' + esc(k[1]) + '، ' + ago(x[0]) + '</div></div>'; }).join('') + '</div>';
+  }
   function renderLog() {
     let h = '<h2>السجل</h2>';
     if (!logd || !logd.items) return h + '<div class="empty">دا يجيب السجل…</div>';
@@ -566,6 +611,12 @@
       if ((b === 'restart' || b === 'shutdown') && await confirmBox('حتى الأجهزة اللي بيها زبائن؟', 'إي، حتى هذني', 'bad')) force = 'force';
       send('*' + g, b, 0, force); return;
     }
+    if (d.launch && openPc) {
+      const pc = openPc;
+      if (DIRECT) { toast('⏳ دا يجيب الألعاب…', 8000); gamesCache[pc] = await get('/games/' + pc); toast('', 1); pickGame(pc); }
+      else send(pc, 'games', 0, '');
+      return;
+    }
     if (d.act) {
       const act = d.act, pc = openPc; if (!pc) return;
       let min = parseInt(d.min || '0', 10), text = '';
@@ -619,6 +670,7 @@
   }
   load(); timer = setInterval(load, DIRECT ? 2000 : 3000);
   setInterval(() => { if (tab === 'rep') loadRep(); if (tab === 'log') loadLog(); }, 30000);
+  setInterval(() => { if (can('logs')) loadProb(); }, 10000); setTimeout(() => { if (can('logs')) loadProb(); }, 2500);
   setInterval(() => { if (tab === 'music') loadMusic(); }, 2000);
 })();
 </script>

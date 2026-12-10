@@ -12,9 +12,9 @@
   const SELF_PC = 'M2';
   const ALL = ['time', 'power', 'money', 'shots', 'logs', 'reserve', 'update', 'prices', 'alerts', 'music'];
   const ACTP = { start: 'time', add: 'time', end: 'time', msg: 'time', pause: 'time', resume: 'time', restart: 'power', shutdown: 'power', wake: 'power', lock: 'power', unlock: 'power', logout: 'power',
-                 shot: 'shots', reserve: 'reserve', unreserve: 'reserve', prices: 'prices', publish: 'update', stopupd: 'update', music: 'music' };
+                 shot: 'shots', reserve: 'reserve', unreserve: 'reserve', prices: 'prices', publish: 'update', stopupd: 'update', music: 'music', launch: 'time' };
   const ACT_AR = { start: 'بدء جلسة', add: 'إضافة وقت', end: 'إنهاء الجلسة', msg: 'رسالة', logout: 'طلوع ستيم', restart: 'إعادة تشغيل', shutdown: 'إطفاء', wake: 'تشغيل',
-                   pause: 'إيقاف الوقت', resume: 'تكملة الوقت', lock: 'قفل', unlock: 'فتح القفل', shot: 'صورة الشاشة', reserve: 'حجز', unreserve: 'إلغاء الحجز', prices: 'الأسعار', music: 'الأغاني' };
+                   pause: 'إيقاف الوقت', resume: 'تكملة الوقت', lock: 'قفل', unlock: 'فتح القفل', shot: 'صورة الشاشة', reserve: 'حجز', unreserve: 'إلغاء الحجز', prices: 'الأسعار', music: 'الأغاني', launch: 'تشغيل' };
 
   const pad = n => String(n).padStart(2, '0');
   const dayKey = d => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
@@ -112,6 +112,14 @@
       invites: Object.keys(inv).filter(k => !inv[k].opened).map(k => ({ code: k, name: inv[k].name, perms: String(inv[k].perms || '').split(',').filter(Boolean), link: inv[k].link || '' })),
       alerts: al || { ending: true, drop: true, full: true, badlogin: true, nightly: '03:00' }, prices: D.prices, all: ALL };
   }
+  async function problemList() {
+    let items = [];
+    for (const d of [today0(), addDays(today0(), -1), addDays(today0(), -2)]) {
+      const node = await tryFb('problems/' + dayKey(d));
+      if (node) items = items.concat(Object.keys(node).map(k => node[k]));
+    }
+    return items.sort((a, b) => (+b.t || 0) - (+a.t || 0)).slice(0, 150).map(x => [+x.t || 0, x.pc || '', x.k || '', x.a || '']);
+  }
   async function activityList() {
     let items = [];
     for (const d of [today0(), addDays(today0(), -1)]) {
@@ -147,6 +155,8 @@
       return D.rep;
     }
     if (path === '/music') { if (!can('music')) return null; return { M: await tryFb('music/M'), E: await tryFb('music/E') }; }
+    if (path.indexOf('/games/') === 0) { const g = await tryFb('pcgames/' + path.slice(7).replace(/[^\w-]/g, '')); return g && g.list ? g.list : ''; }
+    if (path === '/prob') { if (!can('logs')) return null; if (!D.prob || due('prob', 10)) D.prob = { t: Date.now(), items: await problemList() }; return D.prob; }
     if (path === '/log') { if (!can('logs')) return null; if (!D.log || due('log', 15)) D.log = { t: Date.now(), items: await activityList() }; return D.log; }
     return null;
   }
