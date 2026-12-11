@@ -461,10 +461,13 @@
     const tools = [];
     if (can('shots')) tools.push('<button class="btn" data-gact="shot">📸 صور الشاشات</button>');
     if (can('time')) tools.push('<button class="btn" data-gact="showimg">🖼 اعرض صورة</button>', '<button class="btn go" data-gact="launch">🎮 شغّل لعبة</button>', '<button class="btn" data-gact="msg">💬 رسالة</button>');
+    if (can('reserve')) tools.push('<button class="btn" data-gact="reserve">📌 حجز</button>', '<button class="btn" data-gact="unreserve">إلغاء الحجز</button>');
     if (tools.length) h += '<div class="sh-sec">أدوات</div><div class="btns two">' + tools.join('') + '</div>';
-    if (can('time')) h += '<div class="sh-sec">الوقت (' + nB + ' بيهم جلسة)</div><div class="btns four"><button class="btn go" data-gact="add" data-min="15">+15</button><button class="btn go" data-gact="add" data-min="30">+30</button><button class="btn go" data-gact="add" data-min="60">+60</button><button class="btn bad" data-gact="end">⏹ إنهاء</button></div>' +
-      '<div class="btns four" style="margin-top:8px"><button class="btn go" data-gact="start" data-min="30">ابدأ 30د</button><button class="btn go" data-gact="start" data-min="60">ابدأ ساعة</button><button class="btn" data-gact="pause">⏸ وگّف</button><button class="btn" data-gact="resume">▶️ كمّل</button></div>';
-    if (can('power')) h += '<div class="sh-sec">الأجهزة (' + nOn + ' شغالة)</div><div class="btns"><button class="btn" data-gact="lock">🔒 قفل</button><button class="btn" data-gact="unlock">🔓 فتح</button><button class="btn" data-gact="wake">⚡ تشغيل</button></div>' +
+    if (can('time')) h += '<div class="sh-sec">الوقت (' + nB + ' بيهم جلسة)</div><div class="btns four"><button class="btn go" data-gact="add" data-min="15">+15</button><button class="btn go" data-gact="add" data-min="30">+30</button><button class="btn go" data-gact="add" data-min="60">+60</button><button class="btn warn" data-gact="add" data-min="-15">−15</button></div>' +
+      '<div class="btns four" style="margin-top:8px"><button class="btn go" data-gact="start" data-min="30">ابدأ 30د</button><button class="btn go" data-gact="start" data-min="60">ابدأ ساعة</button><button class="btn go" data-gact="start" data-min="120">ابدأ ساعتين</button><button class="btn" data-gact="start">ابدأ رقم</button></div>' +
+      '<div class="btns" style="margin-top:8px"><button class="btn" data-gact="pause">⏸ وگّف</button><button class="btn" data-gact="resume">▶️ كمّل</button><button class="btn bad" data-gact="end">⏹ إنهاء</button></div>';
+    if (can('power')) h += '<div class="sh-sec">الأجهزة (' + nOn + ' شغالة)</div><div class="btns"><button class="btn" data-gact="lock">🔒 قفل</button><button class="btn" data-gact="unlock">🔓 فتح</button><button class="btn" data-gact="logout">🚪 طلوع ستيم</button></div>' +
+      '<div class="btns one" style="margin-top:8px"><button class="btn" data-gact="wake">⚡ تشغيل المطفية</button></div>' +
       '<div class="btns two" style="margin-top:8px"><button class="btn warn" data-gact="restart">🔄 إعادة تشغيل</button><button class="btn bad" data-gact="shutdown">⏻ إطفاء</button></div>';
     h += '<div class="btns one" style="margin-top:14px"><button class="btn ghost" data-close>سكّر</button></div>';
     $('sheet').innerHTML = h;
@@ -524,7 +527,14 @@
       else if (!await confirmBox('تشغّل ' + name + ' على ' + L.length + ' جهاز؟', 'شغّل')) return;
       closeSheet(); send(spec, 'launch', m, name); return;
     }
-    const AR = { add: 'تضيف ' + min + ' دقيقة', end: 'تنهي الجلسة', start: 'تبدي جلسة ' + min + ' دقيقة', pause: 'توگّف الوقت', resume: 'تكمّل الوقت', lock: 'تقفل', unlock: 'تفتح', wake: 'تشغّل', restart: 'تعيد تشغيل', shutdown: 'تطفي' }[act];
+    if (act === 'start' && !min) { const v = await promptBox('كم دقيقة لكل جهاز؟', true, '90'); min = parseInt(String(v || '').replace(/[^\d]/g, ''), 10); if (!min) return; }
+    if (act === 'reserve') {
+      const n = await promptBox('الحجز باسم منو؟ (' + L.length + ' جهاز)', false, 'اسم الزبون'); if (!n || !n.trim()) return;
+      const tm = await promptBox('الساعة كم؟ (فرّغه إذا هسه)', false, '9:30 PM');
+      closeSheet(); send(spec, 'reserve', 0, n.trim().replace(/\|/g, ' ') + '|' + (tm || '').trim()); return;
+    }
+    if (act === 'unreserve') { closeSheet(); send(spec, 'unreserve', 0, ''); return; }
+    const AR = { logout: 'تطلّع ستيم', add: (min > 0 ? 'تضيف ' : 'تنقص ') + Math.abs(min) + ' دقيقة', end: 'تنهي الجلسة', start: 'تبدي جلسة ' + min + ' دقيقة', pause: 'توگّف الوقت', resume: 'تكمّل الوقت', lock: 'تقفل', unlock: 'تفتح', wake: 'تشغّل', restart: 'تعيد تشغيل', shutdown: 'تطفي' }[act];
     let text = '';
     if (!await confirmBox(AR + ' على ' + L.length + ' جهاز؟\n' + names, 'إي', act === 'shutdown' || act === 'end' ? 'bad' : 'main')) return;
     if ((act === 'restart' || act === 'shutdown') && L.some(busy)) text = await confirmBox('بعضها بيها زبائن. حتى هذني؟', 'إي، حتى هذني', 'bad') ? 'force' : '';
