@@ -12,9 +12,9 @@
   const SELF_PC = 'M2';
   const ALL = ['time', 'power', 'money', 'shots', 'logs', 'reserve', 'update', 'prices', 'alerts', 'music'];
   const ACTP = { start: 'time', add: 'time', end: 'time', msg: 'time', pause: 'time', resume: 'time', restart: 'power', shutdown: 'power', wake: 'power', lock: 'power', unlock: 'power', logout: 'power',
-                 shot: 'shots', reserve: 'reserve', unreserve: 'reserve', prices: 'prices', publish: 'update', stopupd: 'update', music: 'music', launch: 'time' };
+                 shot: 'shots', reserve: 'reserve', unreserve: 'reserve', prices: 'prices', publish: 'update', stopupd: 'update', music: 'music', launch: 'time', showimg: 'time' };
   const ACT_AR = { start: 'بدء جلسة', add: 'إضافة وقت', end: 'إنهاء الجلسة', msg: 'رسالة', logout: 'طلوع ستيم', restart: 'إعادة تشغيل', shutdown: 'إطفاء', wake: 'تشغيل',
-                   pause: 'إيقاف الوقت', resume: 'تكملة الوقت', lock: 'قفل', unlock: 'فتح القفل', shot: 'صورة الشاشة', reserve: 'حجز', unreserve: 'إلغاء الحجز', prices: 'الأسعار', music: 'الأغاني', launch: 'تشغيل' };
+                   pause: 'إيقاف الوقت', resume: 'تكملة الوقت', lock: 'قفل', unlock: 'فتح القفل', shot: 'صورة الشاشة', reserve: 'حجز', unreserve: 'إلغاء الحجز', prices: 'الأسعار', music: 'الأغاني', launch: 'تشغيل', showimg: 'صورة على الشاشة' };
 
   const pad = n => String(n).padStart(2, '0');
   const dayKey = d => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
@@ -35,7 +35,7 @@
   const tryFb = async (path, opt) => { try { return await fb(path, opt); } catch (e) { return null; } };
 
   // ---------- state ----------
-  const D = { me: null, gone: false, pcs: [], pcsRaw: {}, income: null, upd: null, staff: null, prices: '', res: null, shot: null, at: {}, rep: null, log: null };
+  const D = { shots: null, me: null, gone: false, pcs: [], pcsRaw: {}, income: null, upd: null, staff: null, prices: '', res: null, shot: null, at: {}, rep: null, log: null };
   const due = (k, sec) => { const n = Date.now(); if (!D.at[k] || n - D.at[k] >= sec * 1000) { D.at[k] = n; return true; } return false; };
   const perms = () => !D.me ? [] : (D.me.owner ? ALL.slice() : String(D.me.perms || '').split(',').map(s => s.trim()).filter(Boolean));
   const can = p => D.me && (D.me.owner || perms().indexOf(p) >= 0);
@@ -149,6 +149,7 @@
     if (path === '/state') return getState();
     if (path === '/res') return D.res;
     if (path === '/shot') return D.shot;
+    if (path === '/shots') return D.shots;
     if (path === '/rep') {
       if (!can('money')) return null;
       if (!D.rep || due('rep', 90)) { await rangeRecords(addDays(today0(), -59), new Date()); D.rep = { t: Date.now(), w: await periodReport(7), m: await periodReport(30) }; }
@@ -231,6 +232,44 @@
     }
     return r + '\n(الصورة ما وصلت)';
   }
+  // أمر واحد على أجهزة محددة (#M1,M3,E5): يرجع نتيجة كل جهاز
+  async function doMany(keys, act, min, text) {
+    keys = keys.map(k => k.trim()).filter(k => /^[\w-]{1,20}$/.test(k)).filter((k, i, a) => a.indexOf(k) === i).slice(0, 60);
+    if (!keys.length) return 'ما محدد أي جهاز';
+    await refreshPcs();
+    const byKey = k => D.pcs.find(p => p.key === k) || { key: k, name: k };
+    const nm = k => byKey(k).name;
+    if (act === 'wake') { logAct('تشغيل ' + keys.map(nm).join('، ')); return doWake(keys.map(byKey).filter(p => !p.online)); }
+    if (act === 'shot') {
+      const items = await Promise.all(keys.map(async k => {
+        const before = await tryFb('shots/' + k + '/at');
+        try { await postCtl(k, 'shot', 0, ''); } catch (e) { return { pc: nm(k), at: 0, img: '' }; }
+        for (let i = 0; i < 25; i++) { await sleep(900); const sh = await tryFb('shots/' + k); if (sh && sh.img && sh.at !== before) return { pc: nm(k), at: +sh.at, img: sh.img }; }
+        return { pc: nm(k), at: 0, img: '' };
+      }));
+      D.shots = { id: newId(), items };
+      const n = items.filter(x => x.img).length;
+      logAct('صور شاشات ' + keys.map(nm).join('، ') + ' ← ' + n + '/' + keys.length);
+      return 'SHOTS|📸 وصلت ' + n + ' من ' + keys.length + ' صورة';
+    }
+    let skipped = [];
+    if (act === 'restart' || act === 'shutdown') { skipped = keys.filter(k => k === SELF_PC || nm(k) === SELF_PC); keys = keys.filter(k => skipped.indexOf(k) < 0); }
+    if (act === 'start' && !text) text = D.me.name;
+    const ids = {};
+    await Promise.all(keys.map(async k => { try { ids[k] = await postCtl(k, act, min, text); } catch (e) {} }));
+    const res = {}, end = Date.now() + 15000;
+    while (Date.now() < end && Object.keys(res).length < Object.keys(ids).length) {
+      await sleep(800);
+      const all = await tryFb('commands/ctl') || {};
+      Object.keys(ids).forEach(k => { if (all[k] && all[k].done === ids[k]) res[k] = String(all[k].result || ''); });
+    }
+    const ok = Object.keys(res).length;
+    const lines = keys.map(k => (k in res ? '✅ ' : '⏳ ') + nm(k) + ': ' + (k in res ? res[k] : ids[k] ? 'ما رد (يمكن مطفي)' : 'الأمر ما وصل'));
+    skipped.forEach(k => lines.push('⛔ ' + nm(k) + ': ما تنطفي من هنا'));
+    logAct((ACT_AR[act] || act) + (min ? ' ' + min : '') + ' على ' + keys.map(nm).join('، ') + ' ← ' + ok + '/' + keys.length);
+    return 'MANY|' + (ACT_AR[act] || act) + ': رد ' + ok + ' من ' + keys.length + '\n' + lines.join('\n');
+  }
+  async function putImage(b64) { await fb('media/show/' + UID, { method: 'PUT', body: { img: b64, at: Date.now() } }); }
   async function doPrices(text) {
     let o; try { o = JSON.parse(text); } catch (e) { return 'الأسعار مو صحيحة'; }
     if (!(o.h >= 0)) return 'سعر الساعة مو صحيح';
@@ -312,6 +351,7 @@
       if (!can(need)) return '⛔ ما عندك صلاحية لهذا';
       if (pc === '*upd') return await doUpdate(act, text);
       if (pc === '*music') return await doMusic(text);
+      if (pc[0] === '#') return await doMany(pc.slice(1).split(','), act, min, text);
       if (act === 'prices') return await doPrices(text);
       const m = /^\*([ME]?)$/.exec(pc);
       if (m) return await doAll(act, text === 'force', m[1], (act === 'restart' || act === 'shutdown') ? '' : text);
@@ -324,5 +364,5 @@
     run(pc, action, minutes | 0, text || '').then(t => { D.res = { id, text: t }; if (window.NLDirect.onRes) window.NLDirect.onRes(); });
     return id;
   }
-  window.NLDirect = { ok: true, uid: UID, db: DB, get, send };
+  window.NLDirect = { ok: true, uid: UID, db: DB, get, send, putImage };
 })();

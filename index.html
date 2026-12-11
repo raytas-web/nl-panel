@@ -12,7 +12,7 @@
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" href="icon-180.png">
 <title>Next Level</title>
-<script src="direct.js?v=1"></script>
+<script src="direct.js?v=2"></script>
 <script>window.onerror = function (m, u, l) { var d = document.getElementById("view"); if (d) d.innerHTML = '<div class="empty">خطأ بالصفحة: ' + String(m).replace(/</g, "&lt;") + " (" + l + ")</div>"; };</script>
 <style>
   :root {
@@ -161,6 +161,16 @@
   .link { direction: ltr; font-size: 13px; background: var(--bg2); padding: 10px; border-radius: var(--r-sm); word-break: break-all; margin: 10px 0; }
   .empty { text-align: center; color: var(--muted); padding: 44px 18px; line-height: 1.9; }
   .note { font-size: 13px; color: var(--muted); margin-top: 10px; line-height: 1.7; }
+  .pc.picked { outline: 2px solid var(--brand); outline-offset: -2px; background: rgba(255,59,92,.10); }
+  .pc .chk { position: absolute; left: 10px; bottom: 9px; width: 20px; height: 20px; border-radius: 50%; border: 2px solid var(--dim); font-size: 12px; line-height: 16px; text-align: center; color: #fff; }
+  .pc.picked .chk { background: var(--brand); border-color: var(--brand); }
+  .pickbar { position: fixed; left: 12px; right: 12px; bottom: calc(70px + var(--safe-b)); z-index: 19; display: flex; gap: 8px; align-items: center; background: var(--surface2); border: 1px solid var(--line); border-radius: var(--r-md); padding: 8px 8px 8px 12px; box-shadow: 0 8px 24px rgba(0,0,0,.35); }
+  .pickbar b { flex: 1; font-size: 15px; }
+  .pickbar .btn { padding: 10px 14px; }
+  .pickpad { height: 76px; }
+  .shots { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .shots figure { margin: 0; } .shots figcaption { font-size: 12px; font-weight: 800; margin-top: 3px; }
+  .shots .miss { aspect-ratio: 16/9; display: grid; place-items: center; background: var(--bg2); border-radius: var(--r-md); font-size: 12px; color: var(--muted); }
 
   .nav { position: fixed; bottom: 0; left: 0; right: 0; background: rgba(18,20,40,.92); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); border-top: 1px solid var(--line);
          display: flex; padding: 6px 6px calc(6px + var(--safe-b)); z-index: 20; }
@@ -241,7 +251,7 @@
 
   let probd = null, probNew = 0, probSeen = +(localStorage.getItem('nl_probseen') || 0), gamesCache = {};
   let state = null, rep = null, logd = null, tab = 'home', openPc = null, waiting = {}, timer = null, period = 'w', adminTab = '';
-  let firstHall = true, pcFilter = 'all';
+  let firstHall = true, pcFilter = 'all', picking = false; const picked = new Set();
   const can = p => state && state.me && (state.me.owner || (state.me.perms || []).indexOf(p) >= 0);
 
   function toast(text, ms) { const t = $('toast'); t.textContent = text; t.classList.add('show'); clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove('show'), ms || 3500); }
@@ -282,6 +292,18 @@
   async function onResult(action, text) {
     if (text && text.indexOf('INVITE|') === 0) { toast('', 1); showInvite(text.slice(7)); return; }
     if (text && text.indexOf('GAMES|') === 0) { toast('', 1); const i = text.indexOf('|', 6); gamesCache[text.slice(6, i)] = text.slice(i + 1); pickGame(text.slice(6, i)); return; }
+    if (text && text.indexOf('MANY|') === 0) {
+      toast('', 1); haptic('heavy');
+      const lines = text.slice(5).split('\n');
+      modal('<div style="font-weight:800;margin-bottom:10px">' + esc(lines[0]) + '</div><div style="font-size:14px;line-height:1.9;max-height:55vh;overflow:auto">' + lines.slice(1).map(esc).join('<br>') + '</div><div class="btns one" style="margin-top:12px"><button class="btn ghost" data-m="no">تمام</button></div>');
+      return;
+    }
+    if (text && text.indexOf('SHOTS|') === 0) {
+      toast('', 1); haptic('heavy');
+      const sh = await get('/shots'), items = (sh && sh.items) || [];
+      modal('<div style="font-weight:800;margin-bottom:10px">' + esc(text.slice(6)) + '</div><div class="shots">' + items.map(x => '<figure>' + (x.img ? '<img alt="شاشة ' + esc(x.pc) + '" src="data:image/jpeg;base64,' + x.img + '" data-big="1">' : '<div class="miss">ما وصلت</div>') + '<figcaption>' + esc(x.pc) + (x.at ? ' • ' + ago(x.at) : '') + '</figcaption></figure>').join('') + '</div><div class="btns one" style="margin-top:12px"><button class="btn ghost" data-m="no">سكّر</button></div>');
+      return;
+    }
     toast(text, 6000); haptic('heavy');
     if (action === 'shot' && /📸/.test(text)) { const sh = await get('/shot'); if (sh && sh.img) modal('<div style="font-weight:800;margin-bottom:10px">' + esc(sh.pc) + ' • ' + ago(sh.at) + '</div><img alt="صورة شاشة ' + esc(sh.pc) + '" src="data:image/jpeg;base64,' + sh.img + '"><div class="btns one" style="margin-top:12px"><button class="btn ghost" data-m="no">سكّر</button></div>'); }
   }
@@ -374,19 +396,25 @@
   // الأجهزة
   function pcCard(p) {
     const s = stOf(p), b = busy(p);
-    return '<button class="pc' + (p.online ? '' : ' off') + '" style="--c:' + s[1] + '" data-pc="' + esc(p.key) + '"><div class="nm">' + esc(p.name) + '</div><div class="st">' + esc(s[0]) + '</div>' +
-      (p.game ? '<div class="gm">' + esc(p.game) + '</div>' : '') + (b ? '<div class="tm num">' + fmtTime(p.remaining) + '</div><div class="bar" style="width:' + Math.min(100, p.remaining / 72) + '%"></div>' : '<div class="dot"></div>') + '</button>';
+    const pk = picking && picked.has(p.key);
+    return '<button class="pc' + (p.online ? '' : ' off') + (pk ? ' picked' : '') + '" style="--c:' + s[1] + '" ' + (picking ? 'data-pk' : 'data-pc') + '="' + esc(p.key) + '" aria-pressed="' + (picking ? pk : '') + '"><div class="nm">' + esc(p.name) + '</div><div class="st">' + esc(s[0]) + '</div>' +
+      (p.game ? '<div class="gm">' + esc(p.game) + '</div>' : '') + (b ? '<div class="tm num">' + fmtTime(p.remaining) + '</div><div class="bar" style="width:' + Math.min(100, p.remaining / 72) + '%"></div>' : picking ? '' : '<div class="dot"></div>') + (picking ? '<span class="chk">' + (pk ? '✓' : '') + '</span>' : '') + '</button>';
   }
   function renderPcs() {
     const pcs = state.pcs || [];
     const f = { all: () => true, busy: busy, free: p => p.online && p.status === 'idle', off: p => !p.online }[pcFilter];
-    let h = '<h2>الأجهزة</h2><div class="seg">' + [['all', 'الكل'], ['busy', 'مشغول'], ['free', 'فاضي'], ['off', 'مطفي']].map(([k, l]) => '<button class="' + (k === pcFilter ? 'on' : '') + '" data-filter="' + k + '">' + l + '</button>').join('') + '</div>';
+    let h = '<h2>الأجهزة</h2>';
+    if (DIRECT) h += picking
+      ? '<div class="uchips" style="grid-template-columns:repeat(6,1fr)">' + [['all', 'الكل'], ['M', 'M'], ['E', 'E'], ['free', 'الفاضية'], ['busy', 'المشغولة'], ['none', 'مسح']].map(([k, l]) => '<button class="uchip" data-ps="' + k + '">' + l + '</button>').join('') + '</div>'
+      : '<div class="btns one" style="margin-bottom:10px"><button class="btn" data-pickon="1">☑️ حدد أجهزة وسوّي عليها شي سوا</button></div>';
+    h += '<div class="seg">' + [['all', 'الكل'], ['busy', 'مشغول'], ['free', 'فاضي'], ['off', 'مطفي']].map(([k, l]) => '<button class="' + (k === pcFilter ? 'on' : '') + '" data-filter="' + k + '">' + l + '</button>').join('') + '</div>';
     for (const [g, lbl] of [['M', 'قسم M'], ['E', 'قسم E'], ['', 'غيرها']]) {
       const all = pcs.filter(p => g ? new RegExp('^' + g, 'i').test(p.name) : !/^[ME]/i.test(p.name)), list = all.filter(f);
       if (!all.length) continue;
       h += '<h3>' + lbl + ' (' + list.length + ')</h3>' + (list.length ? '<div class="cards">' + list.map(pcCard).join('') + '</div>' : '<div class="empty" style="padding:16px">ماكو</div>');
-      if (g && can('power')) h += '<div class="btns" style="margin-top:8px"><button class="btn" data-bulk="wake" data-grp="' + g + '">⚡ تشغيل ' + g + '</button><button class="btn" data-bulk="restart" data-grp="' + g + '">🔄 إعادة ' + g + '</button><button class="btn bad" data-bulk="shutdown" data-grp="' + g + '">⏻ إطفاء ' + g + '</button></div>';
+      if (g && can('power') && !picking) h += '<div class="btns" style="margin-top:8px"><button class="btn" data-bulk="wake" data-grp="' + g + '">⚡ تشغيل ' + g + '</button><button class="btn" data-bulk="restart" data-grp="' + g + '">🔄 إعادة ' + g + '</button><button class="btn bad" data-bulk="shutdown" data-grp="' + g + '">⏻ إطفاء ' + g + '</button></div>';
     }
+    if (picking) return h + '<div class="pickpad"></div><div class="pickbar"><b>' + (picked.size ? picked.size + ' جهاز محدد' : 'دوس على الأجهزة') + '</b><button class="btn main" data-pgo="1"' + (picked.size ? '' : ' disabled') + '>شنو أسوي؟</button><button class="btn ghost" data-pickoff="1">إلغاء</button></div>';
     if (can('power')) h += '<h3>كل الأجهزة</h3><div class="btns"><button class="btn" data-bulk="wake">⚡ تشغيل الكل</button><button class="btn" data-bulk="restart">🔄 إعادة الكل</button><button class="btn bad" data-bulk="shutdown">⏻ إطفاء الكل</button></div>' +
       '<div class="btns two" style="margin-top:8px"><button class="btn" data-bulk="lock">🔒 قفل الكل</button><button class="btn" data-bulk="unlock">🔓 فتح الكل</button></div>';
     return h;
@@ -423,6 +451,85 @@
   }
   function openSheet(k) { openPc = k; fillSheet(); haptic(); $('shade').classList.add('show'); $('sheet').classList.add('show'); }
   function closeSheet() { openPc = null; $('shade').classList.remove('show'); $('sheet').classList.remove('show'); }
+
+  // أوامر على أجهزة محددة
+  const pickedList = () => (state.pcs || []).filter(p => picked.has(p.key));
+  const pickedSpec = () => '#' + [...picked].join(',');
+  function fillGroupSheet() {
+    const L = pickedList(), nB = L.filter(busy).length, nOn = L.filter(p => p.online).length;
+    let h = '<div class="grab"></div><div class="sh-head"><div><div class="nm">' + L.length + ' جهاز</div><div class="st" style="color:var(--muted)">' + esc(L.map(p => p.name).join('، ')) + '</div></div></div>';
+    const tools = [];
+    if (can('shots')) tools.push('<button class="btn" data-gact="shot">📸 صور الشاشات</button>');
+    if (can('time')) tools.push('<button class="btn" data-gact="showimg">🖼 اعرض صورة</button>', '<button class="btn go" data-gact="launch">🎮 شغّل لعبة</button>', '<button class="btn" data-gact="msg">💬 رسالة</button>');
+    if (tools.length) h += '<div class="sh-sec">أدوات</div><div class="btns two">' + tools.join('') + '</div>';
+    if (can('time')) h += '<div class="sh-sec">الوقت (' + nB + ' بيهم جلسة)</div><div class="btns four"><button class="btn go" data-gact="add" data-min="15">+15</button><button class="btn go" data-gact="add" data-min="30">+30</button><button class="btn go" data-gact="add" data-min="60">+60</button><button class="btn bad" data-gact="end">⏹ إنهاء</button></div>' +
+      '<div class="btns four" style="margin-top:8px"><button class="btn go" data-gact="start" data-min="30">ابدأ 30د</button><button class="btn go" data-gact="start" data-min="60">ابدأ ساعة</button><button class="btn" data-gact="pause">⏸ وگّف</button><button class="btn" data-gact="resume">▶️ كمّل</button></div>';
+    if (can('power')) h += '<div class="sh-sec">الأجهزة (' + nOn + ' شغالة)</div><div class="btns"><button class="btn" data-gact="lock">🔒 قفل</button><button class="btn" data-gact="unlock">🔓 فتح</button><button class="btn" data-gact="wake">⚡ تشغيل</button></div>' +
+      '<div class="btns two" style="margin-top:8px"><button class="btn warn" data-gact="restart">🔄 إعادة تشغيل</button><button class="btn bad" data-gact="shutdown">⏻ إطفاء</button></div>';
+    h += '<div class="btns one" style="margin-top:14px"><button class="btn ghost" data-close>سكّر</button></div>';
+    $('sheet').innerHTML = h;
+  }
+  function openGroupSheet() { openPc = null; fillGroupSheet(); haptic(); $('shade').classList.add('show'); $('sheet').classList.add('show'); }
+  const chooseBox = (html, setup) => new Promise(res => {
+    const w = document.createElement('div'); w.className = 'modal'; w.innerHTML = '<div class="box">' + html + '</div>';
+    document.body.appendChild(w); if (setup) setup(w);
+    w.addEventListener('click', e => { const b = e.target.closest('[data-v]'); if (b) { w.remove(); res(b.dataset.v); } else if (e.target === w) { w.remove(); res(''); } });
+  });
+  // صورة من التلفون تصغر لـ 1600 بكسل JPEG حتى تنرفع بسرعة
+  function pickImage() {
+    return new Promise(res => {
+      const inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'image/*';
+      inp.onchange = () => {
+        const f = inp.files && inp.files[0]; if (!f) { res(null); return; }
+        const url = URL.createObjectURL(f), im = new Image();
+        im.onload = () => {
+          let w = im.naturalWidth, h = im.naturalHeight; const k = Math.min(1, 1600 / Math.max(w, h)); w = Math.round(w * k); h = Math.round(h * k);
+          const c = document.createElement('canvas'); c.width = w; c.height = h; c.getContext('2d').drawImage(im, 0, 0, w, h); URL.revokeObjectURL(url);
+          let q = 0.82, d = c.toDataURL('image/jpeg', q); while (d.length > 1400000 && q > 0.4) { q -= 0.12; d = c.toDataURL('image/jpeg', q); }
+          res(d);
+        };
+        im.onerror = () => { URL.revokeObjectURL(url); res(null); };
+        im.src = url;
+      };
+      inp.click();
+    });
+  }
+  async function groupAct(act, min) {
+    const L = pickedList(); if (!L.length) { toast('ما محدد أي جهاز'); return; }
+    const names = L.map(p => p.name).join('، '), spec = pickedSpec();
+    if (act === 'shot') { closeSheet(); send(spec, 'shot', 0, ''); toast('⏳ دا ياخذ ' + L.length + ' صورة…', 30000); return; }
+    if (act === 'msg') { const m = await promptBox('الرسالة اللي تطلع على ' + L.length + ' جهاز (بس اللي بيها زبون):', false); if (!m || !m.trim()) return; closeSheet(); send(spec, 'msg', 0, m.trim()); return; }
+    if (act === 'showimg') {
+      const d = await pickImage(); if (!d) return;
+      const sec = parseInt(await chooseBox('<img alt="الصورة المختارة" src="' + d + '" style="margin-bottom:12px"><div style="font-weight:800;margin-bottom:12px">تطلع على ' + L.length + ' جهاز. كم تبقى على الشاشة؟</div><div class="btns four"><button class="btn go" data-v="10">10 ث</button><button class="btn go" data-v="30">30 ث</button><button class="btn go" data-v="60">دقيقة</button><button class="btn ghost" data-v="">إلغاء</button></div>'), 10) || 0;
+      if (!sec) return;
+      toast('⏳ دا يرفع الصورة…', 20000);
+      try { await DIRECT.putImage(d.slice(d.indexOf(',') + 1)); } catch (e) { toast('الصورة ما انرفعت: ' + (e.status === 401 ? 'ما عندك صلاحية' : 'جرب مرة ثانية')); return; }
+      closeSheet(); send(spec, 'showimg', sec, DIRECT.uid); return;
+    }
+    if (act === 'launch') {
+      toast('⏳ دا يجيب الألعاب…', 10000);
+      const lists = await Promise.all(L.map(p => get('/games/' + p.key).catch(() => '')));
+      toast('', 1);
+      const sets = lists.map(r => String(r || '').split('\n').filter(Boolean).map(l => l.split('\t')));
+      const have = sets.filter(x => x.length); if (!have.length) { toast('ماكو قائمة ألعاب من هذني الأجهزة بعد', 6000); return; }
+      const common = have[0].filter(([n]) => have.every(x => x.some(y => y[0] === n)));
+      if (!common.length) { toast('ماكو لعبة موجودة على كل الأجهزة المحددة', 6000); return; }
+      const rowsHtml = common.map(([n, c]) => '<button class="btn gpick" data-v="' + esc(n) + '" data-n="' + esc(n.toLowerCase()) + '" style="justify-content:space-between;width:100%;margin-bottom:6px"><span>' + esc(n) + '</span><small style="color:var(--muted)">' + esc(TABN[c] || c || '') + '</small></button>').join('');
+      const name = await chooseBox('<div style="font-weight:800;margin-bottom:10px">شنو تشغّل على ' + L.length + ' جهاز؟</div><input type="text" placeholder="دوّر على لعبة" style="margin-bottom:10px"><div style="max-height:55vh;overflow:auto">' + rowsHtml + '</div><div class="btns one" style="margin-top:10px"><button class="btn ghost" data-v="">إلغاء</button></div>',
+        w => { const inp = w.querySelector('input'); inp.oninput = () => { const q = inp.value.trim().toLowerCase(); w.querySelectorAll('.gpick').forEach(b => b.style.display = !q || b.dataset.n.indexOf(q) >= 0 ? '' : 'none'); }; });
+      if (!name) return;
+      const free = L.filter(p => !busy(p)).length; let m = 0;
+      if (free) { m = parseInt(await chooseBox('<div style="font-weight:800;margin-bottom:12px">' + free + ' منها ما بيها جلسة. كم وقت تبدي ويا ' + esc(name) + '؟</div><div class="btns four"><button class="btn go" data-v="30">30د</button><button class="btn go" data-v="60">ساعة</button><button class="btn go" data-v="120">ساعتين</button><button class="btn ghost" data-v="">إلغاء</button></div>'), 10) || 0; if (!m) return; }
+      else if (!await confirmBox('تشغّل ' + name + ' على ' + L.length + ' جهاز؟', 'شغّل')) return;
+      closeSheet(); send(spec, 'launch', m, name); return;
+    }
+    const AR = { add: 'تضيف ' + min + ' دقيقة', end: 'تنهي الجلسة', start: 'تبدي جلسة ' + min + ' دقيقة', pause: 'توگّف الوقت', resume: 'تكمّل الوقت', lock: 'تقفل', unlock: 'تفتح', wake: 'تشغّل', restart: 'تعيد تشغيل', shutdown: 'تطفي' }[act];
+    let text = '';
+    if (!await confirmBox(AR + ' على ' + L.length + ' جهاز؟\n' + names, 'إي', act === 'shutdown' || act === 'end' ? 'bad' : 'main')) return;
+    if ((act === 'restart' || act === 'shutdown') && L.some(busy)) text = await confirmBox('بعضها بيها زبائن. حتى هذني؟', 'إي، حتى هذني', 'bad') ? 'force' : '';
+    closeSheet(); send(spec, act, min || 0, text);
+  }
 
   // تشغيل لعبة على جهاز من التلفون
   const TABN = { single: 'سنكل', online: 'أونلاين', lan: 'لان', launcher: 'برامج' };
@@ -616,6 +723,12 @@
     if (d.share) { const u ='https://t.me/share/url?url=' + encodeURIComponent(d.share) + '&text=' + encodeURIComponent('رابط دخولك لبوت Next Level'); if (window.TelegramWebviewProxy) tgPost('web_app_open_tg_link', { path_full: u.replace('https://t.me', '') }); else window.open(u, '_blank'); return; }
     if (d.copy) { try { await navigator.clipboard.writeText(d.copy); toast('انسخ الرابط'); } catch (e) { toast('ما گدرت أنسخ، دوس على الرابط مطولاً'); } return; }
     if (t.closest('.modal')) return;
+    if (d.pickon) { picking = true; picked.clear(); haptic(); render(); return; }
+    if (d.pickoff) { picking = false; picked.clear(); haptic(); render(); return; }
+    if (d.pk) { picked.has(d.pk) ? picked.delete(d.pk) : picked.add(d.pk); haptic(); render(); return; }
+    if (d.ps) { const pcs = state.pcs || []; if (d.ps === 'none') picked.clear(); else pcs.filter({ all: () => true, M: p => /^M/i.test(p.name), E: p => /^E/i.test(p.name), free: p => p.online && p.status === 'idle', busy: busy }[d.ps]).forEach(p => picked.add(p.key)); haptic(); render(); return; }
+    if (d.pgo) { if (picked.size) openGroupSheet(); return; }
+    if (d.gact) { groupAct(d.gact, parseInt(d.min || '0', 10)); return; }
     if (d.tab) { switchTab(d.tab); return; }
     if (d.filter) { pcFilter = d.filter; haptic(); render(); return; }
     if (d.period) { period = d.period; haptic(); render(); return; }
