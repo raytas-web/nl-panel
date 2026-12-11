@@ -12,7 +12,7 @@
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" href="icon-180.png">
 <title>Next Level</title>
-<script src="direct.js?v=2"></script>
+<script src="direct.js?v=3"></script>
 <script>window.onerror = function (m, u, l) { var d = document.getElementById("view"); if (d) d.innerHTML = '<div class="empty">خطأ بالصفحة: ' + String(m).replace(/</g, "&lt;") + " (" + l + ")</div>"; };</script>
 <style>
   :root {
@@ -89,6 +89,22 @@
   .pc .tm { position: absolute; left: 12px; top: 12px; font-size: 13px; font-weight: 800; }
   .pc .bar { position: absolute; bottom: 0; right: 0; height: 3px; background: var(--c); transition: width .6s ease; }
   .pc.off { opacity: .5; }
+  .pc .cvr { position: absolute; inset: 0; background-size: cover; background-position: center; opacity: .3; pointer-events: none; }
+  .pc .cvr::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, rgba(18,20,40,.2), rgba(18,20,40,.85)); }
+  .pc > :not(.cvr) { position: relative; }
+  .pc .tmp { font-size: 11px; color: var(--muted); margin-top: 3px; }
+  .pc .tmp.hot { color: var(--play); font-weight: 800; }
+  .pc .dlt { font-size: 11px; color: var(--info); margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .pcsearch { display: grid; grid-template-columns: 1fr auto; gap: 8px; margin-bottom: 10px; }
+  .pcsearch input { width: 100%; background: var(--surface); color: var(--text); border: 1px solid var(--line); border-radius: 12px; padding: 11px 12px; font: inherit; font-size: 15px; -webkit-appearance: none; appearance: none; }
+  .pcsearch input::placeholder { color: var(--dim); }
+  .pcsearch select { background: var(--surface); color: var(--text); border: 1px solid var(--line); border-radius: 12px; padding: 0 10px; font: inherit; font-size: 14px; }
+  .shinfo { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+  .shinfo span { background: var(--surface2); border-radius: 10px; padding: 5px 10px; font-size: 12px; color: var(--muted); }
+  .shinfo span b { color: var(--text); }
+  .live-img { width: 100%; border-radius: 12px; display: block; min-height: 120px; background: var(--surface2); }
+  .acc { display: flex; align-items: center; gap: 10px; }
+  .acc .dotc { width: 9px; height: 9px; border-radius: 50%; flex: none; }
   .pc .dot { position: absolute; left: 12px; bottom: 12px; width: 9px; height: 9px; border-radius: 50%; background: var(--c); }
 
   .seg { display: flex; background: var(--surface); border-radius: 999px; padding: 4px; gap: 4px; margin-bottom: 12px; }
@@ -251,7 +267,7 @@
 
   let probd = null, probNew = 0, probSeen = +(localStorage.getItem('nl_probseen') || 0), gamesCache = {};
   let state = null, rep = null, logd = null, tab = 'home', openPc = null, waiting = {}, timer = null, period = 'w', adminTab = '';
-  let firstHall = true, pcFilter = 'all', picking = false; const picked = new Set();
+  let firstHall = true, pcFilter = 'all', picking = false, pcQuery = '', pcSort = 'name', accd = null; const covers = {}, coverWait = new Set(); const picked = new Set();
   const can = p => state && state.me && (state.me.owner || (state.me.perms || []).indexOf(p) >= 0);
 
   function toast(text, ms) { const t = $('toast'); t.textContent = text; t.classList.add('show'); clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove('show'), ms || 3500); }
@@ -324,6 +340,7 @@
     rep: '<svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>',
     log: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
     prob: '<svg viewBox="0 0 24 24"><path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18v.5"/></svg>',
+    steam: '<svg viewBox="0 0 24 24"><circle cx="15" cy="9" r="4"/><circle cx="8" cy="16" r="2.5"/><path d="M10.2 14.7l2.3-2.6M2 12a10 10 0 1 0 2-6"/></svg>',
     music: '<svg viewBox="0 0 24 24"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>',
     adm: '<svg viewBox="0 0 24 24"><path d="M12 2l8 4v6c0 5-3.5 8.5-8 10-4.5-1.5-8-5-8-10V6z"/><path d="M9 12l2 2 4-4"/></svg>'
   };
@@ -333,6 +350,7 @@
     if (can('money')) t.push(['rep', 'التقارير']);
     if (can('logs')) t.push(['prob', 'المشاكل' + (probNew ? ' (' + probNew + ')' : '')]);
     if (can('logs')) t.push(['log', 'السجل']);
+    if (DIRECT && can('power')) t.push(['steam', 'ستيم']);
     if (DIRECT && can('music')) t.push(['music', 'الأغاني']);
     if (adminTabs().length) t.push(['adm', 'الإدارة']);
     return t;
@@ -350,10 +368,12 @@
     $('clock').textContent = stale ? 'البيانات قديمة' : new Date().toLocaleTimeString('ar-IQ', { hour: 'numeric', minute: '2-digit' });
     if (openPc) fillSheet();
     // ما نعيد رسم الصفحة وانت تكتب بيها
-    const ae = document.activeElement; if (ae && ae.tagName === 'INPUT' && view.contains(ae)) return;
+    const ae = document.activeElement;
+    if (ae && ae.id === 'pcq' && $('pcList')) { $('pcList').innerHTML = pcListHtml(); return; }
+    if (ae && ae.tagName === 'INPUT' && view.contains(ae)) return;
     if (tab === 'adm' && (adminTab === 'prices' || adminTab === 'alerts') && view.dataset.tab === 'adm-' + adminTab) return;
     const y = window.scrollY;
-    view.innerHTML = { home: renderHome, pcs: renderPcs, rep: renderRep, prob: renderProb, log: renderLog, music: renderMusic, adm: renderAdmin }[tab]();
+    view.innerHTML = { home: renderHome, pcs: renderPcs, rep: renderRep, prob: renderProb, log: renderLog, music: renderMusic, steam: renderSteam, adm: renderAdmin }[tab]();
     view.dataset.tab = tab === 'adm' ? 'adm-' + adminTab : tab;
     window.scrollTo(0, y);
   }
@@ -361,7 +381,7 @@
     tab = k; haptic(); view.dataset.tab = '';
     view.classList.remove('view'); void view.offsetWidth; view.classList.add('view');
     window.scrollTo(0, 0); render();
-    if (k === 'rep') loadRep(); if (k === 'log') loadLog(); if (k === 'music') loadMusic(); if (k === 'prob') loadProb();
+    if (k === 'rep') loadRep(); if (k === 'log') loadLog(); if (k === 'music') loadMusic(); if (k === 'prob') loadProb(); if (k === 'steam') loadAcc();
   }
 
   // الرئيسية
@@ -397,27 +417,54 @@
   function pcCard(p) {
     const s = stOf(p), b = busy(p);
     const pk = picking && picked.has(p.key);
-    return '<button class="pc' + (p.online ? '' : ' off') + (pk ? ' picked' : '') + '" style="--c:' + s[1] + '" ' + (picking ? 'data-pk' : 'data-pc') + '="' + esc(p.key) + '" aria-pressed="' + (picking ? pk : '') + '"><div class="nm">' + esc(p.name) + '</div><div class="st">' + esc(s[0]) + '</div>' +
-      (p.game ? '<div class="gm">' + esc(p.game) + '</div>' : '') + (b ? '<div class="tm num">' + fmtTime(p.remaining) + '</div><div class="bar" style="width:' + Math.min(100, p.remaining / 72) + '%"></div>' : picking ? '' : '<div class="dot"></div>') + (picking ? '<span class="chk">' + (pk ? '✓' : '') + '</span>' : '') + '</button>';
+    const cv = p.online && p.cv && covers[p.cv] ? '<div class="cvr" style="background-image:url(data:image/jpeg;base64,' + covers[p.cv] + ')"></div>' : '';
+    const hot = p.gt >= 80;
+    const tmp = p.online && p.gt >= 0 ? '<div class="tmp' + (hot ? ' hot' : '') + '">' + (hot ? '🔥 ' : '') + 'كرت ' + p.gt + '°</div>' : '';
+    const dl = p.online && p.dl ? '<div class="dlt">⬇ ' + esc(p.dl) + '</div>' : '';
+    return '<button class="pc' + (p.online ? '' : ' off') + (pk ? ' picked' : '') + '" style="--c:' + s[1] + '" ' + (picking ? 'data-pk' : 'data-pc') + '="' + esc(p.key) + '" aria-pressed="' + (picking ? pk : '') + '">' + cv + '<div class="nm">' + esc(p.name) + '</div><div class="st">' + esc(s[0]) + '</div>' +
+      (p.game ? '<div class="gm">' + esc(p.game) + '</div>' : '') + tmp + dl + (b ? '<div class="tm num">' + fmtTime(p.remaining) + '</div><div class="bar" style="width:' + Math.min(100, p.remaining / 72) + '%"></div>' : picking ? '' : '<div class="dot"></div>') + (picking ? '<span class="chk">' + (pk ? '✓' : '') + '</span>' : '') + '</button>';
   }
   function renderPcs() {
     const pcs = state.pcs || [];
-    const f = { all: () => true, busy: busy, free: p => p.online && p.status === 'idle', off: p => !p.online }[pcFilter];
     let h = '<h2>الأجهزة</h2>';
     if (DIRECT) h += picking
       ? '<div class="uchips" style="grid-template-columns:repeat(6,1fr)">' + [['all', 'الكل'], ['M', 'M'], ['E', 'E'], ['free', 'الفاضية'], ['busy', 'المشغولة'], ['none', 'مسح']].map(([k, l]) => '<button class="uchip" data-ps="' + k + '">' + l + '</button>').join('') + '</div>'
       : '<div class="btns one" style="margin-bottom:10px"><button class="btn" data-pickon="1">☑️ حدد أجهزة وسوّي عليها شي سوا</button></div>';
-    h += '<div class="seg">' + [['all', 'الكل'], ['busy', 'مشغول'], ['free', 'فاضي'], ['off', 'مطفي']].map(([k, l]) => '<button class="' + (k === pcFilter ? 'on' : '') + '" data-filter="' + k + '">' + l + '</button>').join('') + '</div>';
-    for (const [g, lbl] of [['M', 'قسم M'], ['E', 'قسم E'], ['', 'غيرها']]) {
-      const all = pcs.filter(p => g ? new RegExp('^' + g, 'i').test(p.name) : !/^[ME]/i.test(p.name)), list = all.filter(f);
-      if (!all.length) continue;
-      h += '<h3>' + lbl + ' (' + list.length + ')</h3>' + (list.length ? '<div class="cards">' + list.map(pcCard).join('') + '</div>' : '<div class="empty" style="padding:16px">ماكو</div>');
-      if (g && can('power') && !picking) h += '<div class="btns" style="margin-top:8px"><button class="btn" data-bulk="wake" data-grp="' + g + '">⚡ تشغيل ' + g + '</button><button class="btn" data-bulk="restart" data-grp="' + g + '">🔄 إعادة ' + g + '</button><button class="btn bad" data-bulk="shutdown" data-grp="' + g + '">⏻ إطفاء ' + g + '</button></div>';
-    }
+    h += '<div class="pcsearch"><input type="search" id="pcq" placeholder="دوّر: M7، أو اسم لعبة" value="' + esc(pcQuery) + '" autocomplete="off" enterkeyhint="search">' +
+         '<select id="pcsort" aria-label="الترتيب">' + [['name', 'بالاسم'], ['time', 'الوقت الباقي'], ['temp', 'الحرارة']].map(([k, l]) => '<option value="' + k + '"' + (k === pcSort ? ' selected' : '') + '>' + l + '</option>').join('') + '</select></div>';
+    h += '<div class="seg">' + [['all', 'الكل'], ['busy', 'مشغول'], ['free', 'فاضي'], ['off', 'مطفي'], ['dl', 'تنزيلات']].map(([k, l]) => '<button class="' + (k === pcFilter ? 'on' : '') + '" data-filter="' + k + '">' + l + '</button>').join('') + '</div>';
+    h += '<div id="pcList">' + pcListHtml() + '</div>';
     if (picking) return h + '<div class="pickpad"></div><div class="pickbar"><b>' + (picked.size ? picked.size + ' جهاز محدد' : 'دوس على الأجهزة') + '</b><button class="btn main" data-pgo="1"' + (picked.size ? '' : ' disabled') + '>شنو أسوي؟</button><button class="btn ghost" data-pickoff="1">إلغاء</button></div>';
     if (can('power')) h += '<h3>كل الأجهزة</h3><div class="btns"><button class="btn" data-bulk="wake">⚡ تشغيل الكل</button><button class="btn" data-bulk="restart">🔄 إعادة الكل</button><button class="btn bad" data-bulk="shutdown">⏻ إطفاء الكل</button></div>' +
       '<div class="btns two" style="margin-top:8px"><button class="btn" data-bulk="lock">🔒 قفل الكل</button><button class="btn" data-bulk="unlock">🔓 فتح الكل</button></div>';
     return h;
+  }
+
+  function pcListHtml() {
+    const pcs = state.pcs || [];
+    const f = { all: () => true, busy: busy, free: p => p.online && p.status === 'idle', off: p => !p.online, dl: p => p.online && !!p.dl }[pcFilter] || (() => true);
+    const q = pcQuery.trim().toLowerCase();
+    const match = p => !q || p.name.toLowerCase().indexOf(q) >= 0 || String(p.game || '').toLowerCase().indexOf(q) >= 0;
+    const order = { name: null, time: (a, b) => (busy(b) - busy(a)) || (a.remaining - b.remaining), temp: (a, b) => (b.gt || -1) - (a.gt || -1) }[pcSort];
+    let h = '';
+    for (const [g, lbl] of [['M', 'قسم M'], ['E', 'قسم E'], ['', 'غيرها']]) {
+      const all = pcs.filter(p => g ? new RegExp('^' + g, 'i').test(p.name) : !/^[ME]/i.test(p.name));
+      let list = all.filter(f).filter(match);
+      if (order) list = list.slice().sort(order);
+      if (!all.length || (q && !list.length)) continue;
+      h += '<h3>' + lbl + ' (' + list.length + ')</h3>' + (list.length ? '<div class="cards">' + list.map(pcCard).join('') + '</div>' : '<div class="empty" style="padding:16px">ماكو</div>');
+      if (g && can('power') && !picking && !q) h += '<div class="btns" style="margin-top:8px"><button class="btn" data-bulk="wake" data-grp="' + g + '">⚡ تشغيل ' + g + '</button><button class="btn" data-bulk="restart" data-grp="' + g + '">🔄 إعادة ' + g + '</button><button class="btn bad" data-bulk="shutdown" data-grp="' + g + '">⏻ إطفاء ' + g + '</button></div>';
+    }
+    return h || '<div class="empty">ما لكيت جهاز بهالاسم</div>';
+  }
+  // أغلفة الألعاب الصغيرة (تنجاب مرة وحدة لكل لعبة)
+  async function loadCovers() {
+    if (!DIRECT || !state) return;
+    for (const p of state.pcs || []) {
+      if (!p.cv || p.cv in covers || coverWait.has(p.cv)) continue;
+      coverWait.add(p.cv);
+      get('/cover/' + p.cv).then(img => { covers[p.cv] = img || ''; coverWait.delete(p.cv); if (img && (tab === 'pcs')) render(); }).catch(() => coverWait.delete(p.cv));
+    }
   }
 
   // ورقة الجهاز
@@ -426,6 +473,14 @@
     const s = stOf(p), b = busy(p);
     let h = '<div class="grab"></div><div class="sh-head" style="--c:' + s[1] + '"><div><div class="nm">' + esc(p.name) + '</div><div class="st">' + esc(s[0]) + (p.game ? '، ' + esc(p.game) : '') + '</div></div>' +
       (b ? '<div style="text-align:left"><div class="sh-time num">' + fmtTime(p.remaining) + '</div><div style="font-size:12px;color:var(--muted)">باقي</div></div>' : '') + '</div>';
+    if (p.online) {
+      const inf = [];
+      if (p.gt >= 0) inf.push('حرارة الكرت <b>' + p.gt + '°</b>');
+      if (p.gu >= 0) inf.push('الكرت شغال <b>' + p.gu + '%</b>');
+      if (p.cu >= 0) inf.push('المعالج <b>' + p.cu + '%</b>');
+      if (p.dl) inf.push('⬇ <b>' + esc(p.dl) + '</b>');
+      if (inf.length) h += '<div class="shinfo">' + inf.map(x => '<span>' + x + '</span>').join('') + '</div>';
+    }
     if (!p.online) {
       h += can('power') ? '<div class="btns one" style="margin-top:12px"><button class="btn go" data-act="wake">⚡ شغّل الجهاز</button></div>' : '<div class="empty" style="padding:18px">الجهاز مطفي</div>';
     } else {
@@ -441,11 +496,14 @@
       const extra = [];
       if (can('time')) extra.push('<button class="btn go" data-launch="1">🎮 شغّل لعبة</button>');
       if (can('shots')) extra.push('<button class="btn" data-act="shot">📸 صورة الشاشة</button>');
+      if (DIRECT && can('shots')) extra.push('<button class="btn" data-live="1">📺 بث مباشر</button>');
       if (can('reserve')) extra.push('<button class="btn" data-act="reserve">📌 حجز</button>', '<button class="btn" data-act="unreserve">إلغاء الحجز</button>');
       if (extra.length) h += '<div class="sh-sec">أدوات</div><div class="btns">' + extra.join('') + '</div>';
+      if (can('power') && p.game) h += '<div class="sh-sec">اللعبة علكت؟</div><div class="btns two"><button class="btn warn" data-act="killgame">🛑 سكّر اللعبة</button><button class="btn" data-act="steamre">♻️ أعد تشغيل ستيم</button></div>';
       if (can('power')) h += '<div class="sh-sec">الجهاز</div><div class="btns"><button class="btn" data-act="lock">🔒 قفل</button><button class="btn" data-act="unlock">🔓 فتح</button><button class="btn" data-act="logout">🚪 طلوع ستيم</button></div>' +
         '<div class="btns two" style="margin-top:8px"><button class="btn warn" data-act="restart">🔄 إعادة تشغيل</button><button class="btn bad" data-act="shutdown">⏻ إطفاء</button></div>';
     }
+    if (DIRECT && can('logs')) h += '<div class="btns one" style="margin-top:8px"><button class="btn" data-hist="1">🕘 شنو صار على الجهاز اليوم</button></div>';
     h += '<div class="btns one" style="margin-top:14px"><button class="btn ghost" data-close>سكّر</button></div>';
     $('sheet').innerHTML = h;
   }
@@ -723,7 +781,7 @@
   }
 
   // النقر
-  const NAMES = { end: 'إنهاء الجلسة', restart: 'إعادة تشغيل', shutdown: 'إطفاء', logout: 'طلوع من ستيم', lock: 'قفل الجهاز' };
+  const NAMES = { killgame: 'تسكير اللعبة الشغالة', steamre: 'إعادة تشغيل ستيم', end: 'إنهاء الجلسة', restart: 'إعادة تشغيل', shutdown: 'إطفاء', logout: 'طلوع من ستيم', lock: 'قفل الجهاز' };
   document.addEventListener('click', async ev => {
     if (ev.target.id === 'shade') { closeSheet(); return; }
     const t = ev.target.closest('button,[data-u],[data-al]');
@@ -741,6 +799,13 @@
     if (d.gact) { groupAct(d.gact, parseInt(d.min || '0', 10)); return; }
     if (d.tab) { switchTab(d.tab); return; }
     if (d.filter) { pcFilter = d.filter; haptic(); render(); return; }
+    if (d.live && openPc) { const pc = openPc; closeSheet(); openLive(pc); return; }
+    if (d.hist && openPc) { openHist(openPc); return; }
+    if (d.free) {
+      const busyPc = (state.pcs || []).find(p => p.name === d.fu && busy(p));
+      if (!await confirmBox('تحرر ' + d.fl + '؟' + (busyPc ? '\n' + d.fu + ' بيه زبون هسه، إذا الحساب شغال عليه ممكن يطلع من اللعبة.' : '\nيرجع فاضي وأي جهاز يكدر ياخذه.'), 'حرر', busyPc ? 'bad' : 'main')) return;
+      send('*acc', 'freeacc', 0, d.free); setTimeout(loadAcc, 2500); return;
+    }
     if (d.period) { period = d.period; haptic(); render(); return; }
     if (d.msec) { mSec = d.msec; haptic(); render(); return; }
     if (d.mroom) { mRoom = d.mroom; haptic(); render(); return; }
@@ -809,12 +874,67 @@
       send('*', 'prices', 0, body); return;
     }
   });
+  // بث شبه مباشر: صورة جديدة كل ثانيتين لحد ما تسكّر
+  async function openLive(pc) {
+    const name = ((state.pcs || []).find(x => x.key === pc) || {}).name || pc;
+    const w = document.createElement('div'); w.className = 'modal';
+    w.innerHTML = '<div class="box"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px"><b>📺 ' + esc(name) + '</b><span id="liveAt" style="font-size:12px;color:var(--muted)">دا يجيب الصورة…</span></div><img id="liveImg" class="live-img" alt="شاشة ' + esc(name) + ' مباشر"><div class="btns one" style="margin-top:12px"><button class="btn ghost" data-lc="1">سكّر</button></div></div>';
+    document.body.appendChild(w);
+    let open = true;
+    const close = () => { open = false; w.remove(); };
+    w.addEventListener('click', e => { if (e.target === w || e.target.closest('[data-lc]')) close(); });
+    let miss = 0;
+    while (open) {
+      const t0 = Date.now();
+      let r = null; try { r = await get('/live/' + pc); } catch (e) {}
+      if (!open) break;
+      if (r && r.img) { miss = 0; w.querySelector('#liveImg').src = 'data:image/jpeg;base64,' + r.img; w.querySelector('#liveAt').textContent = new Date(r.at).toLocaleTimeString('ar-IQ', { hour: 'numeric', minute: '2-digit', second: '2-digit' }); }
+      else if (++miss >= 3) { w.querySelector('#liveAt').textContent = 'الجهاز ما يرد'; }
+      const wait = 2000 - (Date.now() - t0); if (wait > 0) await new Promise(r => setTimeout(r, wait));
+    }
+  }
+  async function openHist(pc) {
+    const name = ((state.pcs || []).find(x => x.key === pc) || {}).name || pc;
+    toast('⏳ دا يجيب السجل…', 6000);
+    let items = []; try { items = await get('/hist/' + pc) || []; } catch (e) {}
+    toast('', 1);
+    const tm = t => new Date(t).toLocaleTimeString('ar-IQ', { hour: 'numeric', minute: '2-digit' });
+    modal('<div style="font-weight:800;margin-bottom:10px">🕘 ' + esc(name) + ' اليوم</div>' +
+      (items.length ? '<div class="list" style="max-height:60vh;overflow:auto">' + items.map(x => '<div class="item"><span class="pill num" style="min-width:76px;text-align:center">' + tm(x[0]) + '</span><div class="grow"><div class="t1" style="font-size:14px">' + esc(x[1]) + '</div></div></div>').join('') + '</div>' : '<div class="empty" style="padding:16px">ماكو شي مسجل اليوم بعد</div>') +
+      '<div class="btns one" style="margin-top:12px"><button class="btn ghost" data-m="no">سكّر</button></div>');
+  }
+  async function loadAcc() { try { accd = await get('/acc'); if (tab === 'steam') render(); } catch (e) {} }
+  function renderSteam() {
+    const pcs = state.pcs || [];
+    let h = '<h2>ستيم</h2>';
+    const dls = pcs.filter(p => p.online && p.dl);
+    h += '<h3>تنزيلات وتحديثات (' + dls.length + ')</h3>' + (dls.length ? '<div class="list">' + dls.map(p => '<button class="item" data-pc="' + esc(p.key) + '"><div class="grow"><div class="t1">' + esc(p.name) + '</div><div class="t2">⬇ ' + esc(p.dl) + '</div></div></button>').join('') + '</div>' : '<div class="empty" style="padding:14px">ماكو جهاز دا ينزّل هسه</div>');
+    if (!accd) return h + '<div class="empty">دا يجيب الحسابات…</div>';
+    const ids = Object.keys(accd).filter(k => k[0] !== '_' && accd[k] && accd[k].e !== false);
+    const groups = {};
+    ids.forEach(k => { const a = accd[k], g = a.k || 'STEAM'; (groups[g] = groups[g] || []).push([k, a]); });
+    const nat = s => String(s).replace(/\d+/g, d => d.padStart(5, '0'));
+    for (const g of Object.keys(groups).sort((a, b) => a === 'STEAM' ? -1 : b === 'STEAM' ? 1 : a < b ? -1 : 1)) {
+      const list = groups[g].sort((a, b) => (a[1].s === 'FREE') - (b[1].s === 'FREE') || (nat(a[1].l) < nat(b[1].l) ? -1 : 1));
+      const used = list.filter(x => x[1].s !== 'FREE').length;
+      h += '<h3>' + esc(g) + ' (' + used + ' مشغول من ' + list.length + ')</h3><div class="list">' + list.map(([k, a]) => {
+        const free = a.s === 'FREE';
+        return '<div class="item acc"><span class="dotc" style="background:' + (free ? 'var(--free)' : 'var(--play)') + '"></span><div class="grow"><div class="t1">' + esc(a.l || k) + '</div><div class="t2">' + (free ? 'فاضي' : esc((a.u || 'مجهول') + (a.p ? ' • ' + a.p : ''))) + (a.g ? ' — ' + esc(a.g) : '') + '</div></div>' +
+          (free ? '' : '<button class="btn" style="padding:8px 12px" data-free="' + esc(k) + '" data-fl="' + esc(a.l || k) + '" data-fu="' + esc(a.u || '') + '">حرر</button>') + '</div>';
+      }).join('') + '</div>';
+    }
+    if (accd._at) h += '<div style="font-size:12px;color:var(--muted);margin-top:10px">آخر تحديث للحسابات ' + ago(+accd._at) + '</div>';
+    return h;
+  }
+
   function readPrices() {
     priceDraft.h = parseInt(($('ph') || {}).value || '0', 10) || 0;
     document.querySelectorAll('[data-pm]').forEach(i => { priceDraft.p[+i.dataset.pm][0] = parseInt(i.value || '0', 10) || 0; });
     document.querySelectorAll('[data-pp]').forEach(i => { priceDraft.p[+i.dataset.pp][1] = parseInt(i.value || '0', 10) || 0; });
   }
 
+  view.addEventListener('input', e => { if (e.target.id === 'pcq') { pcQuery = e.target.value; if ($('pcList')) $('pcList').innerHTML = pcListHtml(); } });
+  view.addEventListener('change', e => { if (e.target.id === 'pcsort') { pcSort = e.target.value; haptic(); render(); } });
   if (DIRECT) DIRECT.onRes = () => load();
   // iPhone: suggest adding to the home screen once (Safari only, not already installed)
   if (DIRECT && !IN_TG && /iPhone|iPad/.test(navigator.userAgent) && !navigator.standalone && !localStorage.getItem('nl_a2hs')) {
@@ -824,6 +944,8 @@
   setInterval(() => { if (tab === 'rep') loadRep(); if (tab === 'log') loadLog(); }, 30000);
   setInterval(() => { if (can('logs')) loadProb(); }, 10000); setTimeout(() => { if (can('logs')) loadProb(); }, 2500);
   setInterval(() => { if (tab === 'music') loadMusic(); }, 2000);
+  setInterval(() => { if (tab === 'steam') loadAcc(); }, 10000);
+  setInterval(loadCovers, 4000);
 })();
 </script>
 </body>

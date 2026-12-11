@@ -12,9 +12,9 @@
   const SELF_PC = 'M2';
   const ALL = ['time', 'power', 'money', 'shots', 'logs', 'reserve', 'update', 'prices', 'alerts', 'music'];
   const ACTP = { start: 'time', add: 'time', end: 'time', msg: 'time', pause: 'time', resume: 'time', restart: 'power', shutdown: 'power', wake: 'power', lock: 'power', unlock: 'power', logout: 'power',
-                 shot: 'shots', reserve: 'reserve', unreserve: 'reserve', prices: 'prices', publish: 'update', stopupd: 'update', music: 'music', launch: 'time', showimg: 'time' };
+                 shot: 'shots', reserve: 'reserve', killgame: 'power', steamre: 'power', freeacc: 'power', unreserve: 'reserve', prices: 'prices', publish: 'update', stopupd: 'update', music: 'music', launch: 'time', showimg: 'time' };
   const ACT_AR = { start: 'بدء جلسة', add: 'إضافة وقت', end: 'إنهاء الجلسة', msg: 'رسالة', logout: 'طلوع ستيم', restart: 'إعادة تشغيل', shutdown: 'إطفاء', wake: 'تشغيل',
-                   pause: 'إيقاف الوقت', resume: 'تكملة الوقت', lock: 'قفل', unlock: 'فتح القفل', shot: 'صورة الشاشة', reserve: 'حجز', unreserve: 'إلغاء الحجز', prices: 'الأسعار', music: 'الأغاني', launch: 'تشغيل', showimg: 'صورة على الشاشة' };
+                   pause: 'إيقاف الوقت', resume: 'تكملة الوقت', lock: 'قفل', unlock: 'فتح القفل', shot: 'صورة الشاشة', reserve: 'حجز', unreserve: 'إلغاء الحجز', prices: 'الأسعار', music: 'الأغاني', launch: 'تشغيل', showimg: 'صورة على الشاشة', killgame: 'تسكير اللعبة العالكة', steamre: 'إعادة تشغيل ستيم', freeacc: 'تحرير حساب' };
 
   const pad = n => String(n).padStart(2, '0');
   const dayKey = d => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
@@ -35,7 +35,7 @@
   const tryFb = async (path, opt) => { try { return await fb(path, opt); } catch (e) { return null; } };
 
   // ---------- state ----------
-  const D = { shots: null, me: null, gone: false, pcs: [], pcsRaw: {}, income: null, upd: null, staff: null, prices: '', res: null, shot: null, at: {}, rep: null, log: null };
+  const D = { covers: {}, shots: null, me: null, gone: false, pcs: [], pcsRaw: {}, income: null, upd: null, staff: null, prices: '', res: null, shot: null, at: {}, rep: null, log: null };
   const due = (k, sec) => { const n = Date.now(); if (!D.at[k] || n - D.at[k] >= sec * 1000) { D.at[k] = n; return true; } return false; };
   const perms = () => !D.me ? [] : (D.me.owner ? ALL.slice() : String(D.me.perms || '').split(',').map(s => s.trim()).filter(Boolean));
   const can = p => D.me && (D.me.owner || perms().indexOf(p) >= 0);
@@ -51,7 +51,8 @@
   async function refreshPcs() {
     const node = await fb('pcs') || {};
     D.pcsRaw = node;
-    D.pcs = Object.keys(node).map(k => { const v = node[k] || {}; return { key: k, name: v.name || k, status: v.status || '', game: v.game || '', remaining: +v.remaining || 0, online: online(v), version: String(v.version || '').split(/\s/)[0], mac: v.mac || '' }; })
+    D.pcs = Object.keys(node).map(k => { const v = node[k] || {}; return { key: k, name: v.name || k, status: v.status || '', game: v.game || '', remaining: +v.remaining || 0, online: online(v), version: String(v.version || '').split(/\s/)[0], mac: v.mac || '',
+        gt: v.gt == null ? -1 : +v.gt, gu: v.gu == null ? -1 : +v.gu, cu: v.cu == null ? -1 : +v.cu, dl: v.dl || '', cv: v.cv || '' }; })
       .sort((a, b) => natKey(a.name) < natKey(b.name) ? -1 : 1);
   }
   const recCache = {};
@@ -157,6 +158,19 @@
     }
     if (path === '/music') { if (!can('music')) return null; return { M: await tryFb('music/M'), E: await tryFb('music/E') }; }
     if (path.indexOf('/games/') === 0) { const g = await tryFb('pcgames/' + path.slice(7).replace(/[^\w-]/g, '')); return g && g.list ? g.list : ''; }
+    if (path.indexOf('/cover/') === 0) {
+      const id = path.slice(7).replace(/[^a-f0-9]/g, '');
+      if (!id) return null;
+      if (!(id in D.covers)) { const img = await tryFb('covers/' + id + '/img'); D.covers[id] = img || ''; }
+      return D.covers[id];
+    }
+    if (path.indexOf('/hist/') === 0) {
+      if (!can('logs')) return null;
+      const node = await tryFb('history/' + dayKey(new Date()) + '/' + path.slice(6).replace(/[^\w-]/g, '')) || {};
+      return Object.keys(node).map(k => node[k]).filter(x => x && x.t).sort((a, b) => b.t - a.t).map(x => [+x.t, String(x.a || '')]);
+    }
+    if (path === '/acc') { if (!can('power')) return null; return await tryFb('accview'); }
+    if (path.indexOf('/live/') === 0) { if (!can('shots')) return null; return await liveShot(path.slice(6).replace(/[^\w-]/g, '')); }
     if (path === '/prob') { if (!can('logs')) return null; if (!D.prob || due('prob', 10)) D.prob = { t: Date.now(), items: await problemList() }; return D.prob; }
     if (path === '/log') { if (!can('logs')) return null; if (!D.log || due('log', 15)) D.log = { t: Date.now(), items: await activityList() }; return D.log; }
     return null;
@@ -269,6 +283,29 @@
     logAct((ACT_AR[act] || act) + (min ? ' ' + min : '') + ' على ' + keys.map(nm).join('، ') + ' ← ' + ok + '/' + keys.length);
     return 'MANY|' + (ACT_AR[act] || act) + ': رد ' + ok + ' من ' + keys.length + '\n' + lines.join('\n');
   }
+  // بث شبه مباشر: صورة جديدة كل ما ينطلب، بدون ما ينكتب بالسجل
+  async function liveShot(key) {
+    const before = await tryFb('shots/' + key + '/at');
+    try { await postCtl(key, 'shot', 0, ''); } catch (e) { return null; }
+    for (let i = 0; i < 14; i++) {
+      await sleep(450);
+      const at = await tryFb('shots/' + key + '/at');
+      if (at && at !== before) { const sh = await tryFb('shots/' + key); if (sh && sh.img) return { at: +sh.at, img: sh.img }; }
+    }
+    return null;
+  }
+  // تحرير حساب: يروح للجهاز الماسكه إذا شغال، وإلا لأي جهاز شغال
+  async function doFreeAcc(id) {
+    const acc = await tryFb('accview/' + id) || {};
+    await refreshPcs();
+    const on = D.pcs.filter(p => p.online);
+    const holder = on.find(p => p.name === acc.u || p.key === acc.u);
+    const target = holder || on.find(p => p.key === SELF_PC) || on[0];
+    if (!target) return 'ماكو جهاز شغال ينفذ الأمر';
+    const r = await doOne(target.key, 'freeacc', 0, id);
+    logAct('حرر حساب ' + (acc.l || id));
+    return r.replace(/^✅ [^:]+: /, '');
+  }
   async function putImage(b64) { await fb('media/show/' + UID, { method: 'PUT', body: { img: b64, at: Date.now() } }); }
   async function doPrices(text) {
     let o; try { o = JSON.parse(text); } catch (e) { return 'الأسعار مو صحيحة'; }
@@ -351,6 +388,7 @@
       if (!can(need)) return '⛔ ما عندك صلاحية لهذا';
       if (pc === '*upd') return await doUpdate(act, text);
       if (pc === '*music') return await doMusic(text);
+      if (pc === '*acc') return await doFreeAcc(String(text).replace(/[^\w-]/g, ''));
       if (pc[0] === '#') return await doMany(pc.slice(1).split(','), act, min, text);
       if (act === 'prices') return await doPrices(text);
       const m = /^\*([ME]?)$/.exec(pc);
